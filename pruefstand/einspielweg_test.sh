@@ -53,7 +53,7 @@ export PATH="$ECHT/pruefstand/attrappen:$PATH"
 
 GRUEN="\033[32m"; ROT="\033[31m"; GELB="\033[33m"; AUS="\033[0m"
 FEHLER=0
-VON="v0.3.7 v0.3.8 v0.4.1 v0.4.2 v0.4.3 v0.4.4 v0.4.5 v0.4.6 v0.5.0 v0.5.1 v0.5.2"
+VON="v0.3.7 v0.3.8 v0.4.1 v0.4.2 v0.4.3 v0.4.4 v0.4.5 v0.4.6 v0.5.0 v0.5.1 v0.5.2 v0.5.3"
 
 aufraeumen() {
   for t in $VON; do
@@ -129,7 +129,11 @@ git -C "$FERN" config commit.gpgsign false
 
 baum_hinein() {  # $1 Quellordner, $2 Fassung, $3 Tag
   # Nur verfolgte Dateien, also kein models/, kein voices/, kein venv.
-  ( cd "$1" && git ls-files -z 2>/dev/null \
+  # Dazu neue, noch nicht verfolgte, die .gitignore nicht ausschliesst
+  # (0.5.4): vor dem Commit liegt eine neue Datei wie cuda_abwarten.py
+  # sonst nicht im "neuen Stand", und der Lauf prueft einen Baum, den
+  # es so nie geben wird. In den alten Baeumen gibt es keine.
+  ( cd "$1" && git ls-files -z --cached --others --exclude-standard 2>/dev/null \
       | tar --null -cf - -T - ) 2>/dev/null \
     | tar -xf - -C "$FERN" 2>/dev/null \
     || { cd "$1" && cp -a . "$FERN/" 2>/dev/null; }
@@ -282,6 +286,15 @@ durchlauf() {
 for start in $VON; do
   titel "2) Von $start aus -- mit dem aktualisieren.sh von $start"
   ZIEL="$BASIS/rechner-$start"
+  # Von v0.5.3 aus (Rostock, 0.5.4) laeuft der Rechner als Dienst: die
+  # Unit, die 0.5.3 geschrieben hat, liegt schon da. Das Update muss sie
+  # aus der neuen Vorlage neu schreiben (ExecStartPre cuda_abwarten.py).
+  if [ "$start" = "v0.5.3" ]; then
+    mkdir -p "$BASIS/units-$start"
+    git -C "$ECHT" show "v0.5.3:devarenu.service.vorlage" \
+      | sed -e "s|@ORDNER@|$ZIEL|g" -e "s|@BENUTZER@|$(id -un)|g" \
+            -e "s|@PORT@|8000|g" > "$BASIS/units-$start/devarenu.service"
+  fi
   AUSG="$(durchlauf "$start")"; RC=$?
   printf '%s\n' "$AUSG" | sed 's/\x1b\[[0-9;]*m//g' \
     > "$BASIS/lauf-$start.txt"
@@ -364,6 +377,26 @@ for start in $VON; do
   pruefe "  Ollama wurde nicht angehalten" "nein" \
     "$(grep -qE 'systemctl (stop|disable).*ollama' "$BASIS/stub-$start.log" \
        2>/dev/null && echo ja || echo nein)"
+  if [ "$start" = "v0.5.3" ]; then
+    U="$BASIS/units-$start/devarenu.service"
+    pruefe "v0.5.3 -> $NEU: devarenu.service neu geschrieben" "ja" \
+      "$(grep -q 'devarenu.service neu geschrieben' "$BASIS/lauf-$start.txt" \
+         && echo ja || echo nein)"
+    pruefe "  mit ExecStartPre cuda_abwarten.py whisper" \
+      "ExecStartPre=-$ZIEL/.venv/bin/python -u $ZIEL/cuda_abwarten.py whisper" \
+      "$(grep '^ExecStartPre=' "$U" 2>/dev/null)"
+    pruefe "  und Startfrist 300 s" "TimeoutStartSec=300" \
+      "$(grep '^TimeoutStartSec=' "$U" 2>/dev/null)"
+    pruefe "  gleich der Vorlage des neuen Stands" "ja" \
+      "$(sed -e "s|@ORDNER@|$ZIEL|g" -e "s|@BENUTZER@|$(id -un)|g" \
+             -e "s|@PORT@|8000|g" "$ZIEL/devarenu.service.vorlage" \
+         | cmp -s - "$U" && echo ja || echo nein)"
+    pruefe "  systemd neu geladen" "ja" \
+      "$(grep -q 'systemd neu geladen' "$BASIS/lauf-$start.txt" \
+         && echo ja || echo nein)"
+    pruefe "  cuda_abwarten.py liegt im neuen Stand" "ja" \
+      "$([ -f "$ZIEL/cuda_abwarten.py" ] && echo ja || echo nein)"
+  fi
   if [ "$start" = "v0.5.1" ]; then
     pruefe "v0.5.1 (Rostock) -> $NEU: der Schritt ist Teil des Updates" "ja" \
       "$(grep -q 'llama-lage\|llama-server NICHT eingerichtet' \

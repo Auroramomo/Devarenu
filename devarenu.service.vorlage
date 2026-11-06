@@ -88,6 +88,16 @@ Type=simple
 User=@BENUTZER@
 SupplementaryGroups=audio
 WorkingDirectory=@ORDNER@
+# Erst warten, bis CUDA ein Geraet meldet (0.5.4). In Rostock war der
+# Treiber geladen, CUDA aber einige Sekunden noch nicht bereit; Whisper
+# fiel beim Kaltstart auf die CPU, und ein Fehlschlag klebt am Prozess.
+# Alle 2 s, hoechstens 120 s, dann trotzdem weiter (Warnung im
+# Journal). Das "-": scheitert das Skript selbst, startet der Dienst
+# trotzdem. Siehe cuda_abwarten.py.
+ExecStartPre=-@ORDNER@/.venv/bin/python -u @ORDNER@/cuda_abwarten.py whisper
+# Das Warten zaehlt zur Startfrist. Die Vorgabe von systemd (90 s) ist
+# kuerzer als die 120 s oben und braeche den Start ab.
+TimeoutStartSec=300
 # -u, weil die Ausgabe ins Journal geht. Ohne das puffert Python
 # blockweise, und beim Absturz ist genau die letzte Meldung verloren.
 ExecStart=@ORDNER@/.venv/bin/python -u @ORDNER@/server.py --port @PORT@

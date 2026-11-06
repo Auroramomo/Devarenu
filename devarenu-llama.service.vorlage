@@ -27,6 +27,15 @@ Conflicts=ollama.service
 Type=simple
 User=@BENUTZER@
 SupplementaryGroups=video render
+# Erst warten, bis "llama-server --list-devices" ein CUDA-Geraet nennt
+# (0.5.4). Beim Kaltstart in Rostock (31.10. und 06.11.2026) war der
+# Treiber geladen, CUDA aber noch nicht bereit, und llama-server lief
+# danach still auf der CPU. Alle 2 s, hoechstens 120 s, dann trotzdem
+# weiter (Warnung im Journal). Das "-": scheitert das Skript selbst,
+# startet llama-server trotzdem. Siehe cuda_abwarten.py.
+ExecStartPre=-@ORDNER@/.venv/bin/python -u @ORDNER@/cuda_abwarten.py llama @LLAMA_SERVER@
+# Das Warten zaehlt zur Startfrist; die Vorgabe (90 s) ist zu kurz.
+TimeoutStartSec=300
 ExecStart=@LLAMA_SERVER@ -m @GGUF@ --host 127.0.0.1 --port @LLAMA_PORT@ -ngl 999 -c 16384 -np 4 -fa on --no-mmproj --alias gemma4-12b
 Restart=on-failure
 RestartSec=5

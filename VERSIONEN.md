@@ -4,6 +4,14 @@ Was sich für Gemeinde und Pult geändert hat. Ausführlich:
 `AENDERUNGEN.md`. Hier stehen nur die letzten Fassungen — ältere
 fallen heraus, damit dies ein Blatt bleibt.
 
+**0.5.4 — 06.11.2026**
+
+- **Nach dem Einschalten warten Erkennung und Übersetzung, bis die
+  Grafikkarte bereit ist** (höchstens zwei Minuten). Bis 0.5.3 starteten
+  sie manchmal zu früh und rechneten dann zu langsam auf dem Prozessor.
+- Rechnet die Erkennung trotzdem auf dem Prozessor, steht der Grund im
+  roten Hinweis am Pult.
+
 **0.5.3 — 29.10.2026**
 
 - **Scheitert die Probe für llama-server, bleibt es bei Ollama** — auch
@@ -20,21 +28,7 @@ fallen heraus, damit dies ein Blatt bleibt.
 - Russische Abspannsätze werden herausgefiltert wie die deutschen;
   fehlende Stimmen kommen wieder aus dem Netz.
 
-**0.5.1 — 11.10.2026**
-
-- **Die Sprachwahl am Pult behält alle Zielsprachen**, auch wenn die
-  Sprache des Predigers hin- und zurückgestellt wird. Bis 0.5.0 konnte
-  dabei eine Zielsprache still wegfallen. Die gesprochene Sprache
-  steht jetzt mit in der Liste; beim Umstellen bleibt die bisherige
-  angehakt und wird übersetzt.
-- **Datenschutz-Fenster:** hinter dem Link zur ausführlichen Fassung
-  fehlte ein Punkt.
-- **Das Schreibtischsymbol beendet den Dienst nicht mehr.** Läuft
-  Devarenu schon mit Ton, startet es nichts. Unter *Einrichtung* steht
-  jetzt, ob der Autostart an ist, wie das letzte Wartungsfenster
-  ausging und wann der Rechner das nächste Mal aufwacht.
-
-**0.2.1 bis 0.5.0 — die Anfänge**
+**0.2.1 bis 0.5.1 — die Anfänge**
 
 - Übersetzung in mehrere Sprachen zugleich, Ton und Text auf jedem
   Handy, ohne App, WLAN vom Rechner selbst. Aufnahmen nur nach
@@ -51,3 +45,5 @@ fallen heraus, damit dies ein Blatt bleibt.
 - Mit 0.4.6 und 0.5.0: der Bildschirm bleibt von selbst an, die Seite
   lädt sich nach einem Update selbst neu; Ukrainisch geprüft, Arabisch
   spricht wieder, Twi als Versuchssprache, Datenschutz unter „Mehr“.
+- Mit 0.5.1: die Sprachwahl am Pult behält alle Zielsprachen; das
+  Schreibtischsymbol beendet den laufenden Dienst nicht mehr.

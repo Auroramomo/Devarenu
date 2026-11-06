@@ -58,6 +58,7 @@ import sprachwache
 import drossel
 import pultschutz
 import grafikwacht
+import whisper_laden
 import rueckmeldung
 import qr_texte
 import datenschutz
@@ -565,6 +566,11 @@ class Werk:
         if geladen:
             print(f"CUDA-Bibliotheken vorgeladen: {', '.join(geladen)}")
 
+        # Warum Whisper auf der CPU rechnet, gekuerzt; leer auf der Karte.
+        # Und ob ein frischer Prozess die Karte saehe (dann hilft ein
+        # Neustart). Beides steht am Pult (0.5.4).
+        self.rueckfall_grund = ""
+        self.rueckfall_neustart_hilft = False
         self.whisper, self.rechenwerk = self._whisper_laden(WhisperModel)
         self.quelle = QUELLE
         self.glossar = Glossar.laden(config.GLOSSAR_CSV)
@@ -739,7 +745,13 @@ class Werk:
 
         Zurueck kommt das Modell und eine Zeile, worauf tatsaechlich
         gerechnet wird. Die gehoert in die Startausgabe und ans Pult:
-        ohne sie sieht niemand, dass die Karte nicht laeuft."""
+        ohne sie sieht niemand, dass die Karte nicht laeuft.
+
+        Seit 0.5.4 (Rostock, 31.10. und 06.11.2026) wird die Karte nicht
+        mehr nur einmal versucht: bis zu drei Wiederholungen im Abstand
+        von 15 s, jeder Grund als Warnung im Journal, erst dann die CPU
+        (whisper_laden.py). Der Grund des Rueckfalls steht danach in
+        self.rueckfall_grund und am Pult."""
         def laden(geraet, rechenart):
             print(f"Whisper {config.WHISPER_MODELL} laedt ({geraet}, "
                   f"{rechenart}) ...")
@@ -768,26 +780,51 @@ class Werk:
                 print(f"Whisper {_m} laedt ({g}, {r}) ...")
                 return WhisperModel(_m, device=g, compute_type=r,
                                     download_root=str(config.MODELL_ORDNER))
-        modell, grund = None, ""
-        try:
-            modell = laden(geraet, rechenart)
-        except Exception as e:
-            grund = str(e).replace("\n", " ")[:160]
-        if modell is not None:
-            geht, fehler = grafikkarte.probe(modell)
-            if geht:
-                return modell, f"{geraet} ({rechenart})"
-            grund = fehler
-
         if geraet == "cpu":
             # Schon die Vorgabe war die CPU. Dann gibt es nichts, worauf
-            # zurueckzufallen waere.
+            # zurueckzufallen waere -- und nichts zu wiederholen.
+            modell, grund = None, ""
+            try:
+                modell = laden(geraet, rechenart)
+            except Exception as e:
+                grund = str(e).replace("\n", " ")[:160]
+            if modell is not None:
+                geht, fehler = grafikkarte.probe(modell)
+                if geht:
+                    return modell, f"{geraet} ({rechenart})"
+                grund = fehler
             print("\n" + "=" * 62)
             print("WHISPER RECHNET NICHT")
             print(f"  {grund}")
             print("=" * 62 + "\n")
             return modell, f"cpu ({rechenart}), fehlerhaft"
 
+        if whisper_laden.karte_ausgeblendet():
+            # Pruefstaende: CUDA_VISIBLE_DEVICES leer, die Karte gehoert
+            # dem Entwickler. Ein Versuch wie bisher, aber keine
+            # Wiederholung: die waere 45 s Warten auf etwas, das nicht
+            # kommen soll.
+            versuche = 0
+        else:
+            versuche = None                 # aus config
+        modell, gruende = whisper_laden.mit_wiederholung(
+            laden, grafikkarte.probe, geraet, rechenart,
+            melden=lambda satz: print(warnung(satz)), versuche=versuche)
+        if modell is not None:
+            if gruende:
+                print(f"Whisper rechnet auf der Karte, im {len(gruende) + 1}. "
+                      f"Versuch.")
+            return modell, f"{geraet} ({rechenart})"
+
+        grund = gruende[-1]
+        self.rueckfall_grund = grund
+        # Klebt der Fehlschlag an diesem Prozess? Gemessen: hat CUDA hier
+        # einmal "kein Geraet" gesagt, bleibt es dabei. Sieht ein frischer
+        # Prozess die Karte, hilft ein Neustart des Dienstes -- das soll
+        # am Pult stehen, nicht nur im Journal.
+        neu = (None if whisper_laden.karte_ausgeblendet()
+               else whisper_laden.karte_im_neuen_prozess())
+        self.rueckfall_neustart_hilft = neu is True
         print("\n" + "=" * 62)
         print("KEINE ERKENNUNG AUF DER GRAFIKKARTE")
         print(f"  {grund}")
@@ -795,12 +832,27 @@ class Werk:
         print("  Es wird auf die CPU zurueckgefallen. Das laeuft, ist fuer")
         print("  den Livebetrieb aber zu langsam: der Rueckstand waechst")
         print("  ueber die Predigt hinweg und holt sich nicht wieder ein.")
+        if neu:
+            print("  Ein neuer Prozess sieht die Karte inzwischen: ein")
+            print("  Neustart des Dienstes holt sie.")
         print("  Pruefen mit: .venv/bin/python selbsttest.py")
         print("=" * 62 + "\n")
+        # EINE Zeile auf Warnstufe, mit Grund: die findet
+        # "journalctl -p warning". Der Kasten oben ist fuer den, der das
+        # Journal von Hand liest.
+        print(warnung(
+            f"Whisper rechnet auf der CPU: Rueckfall von der Grafikkarte "
+            f"nach {len(gruende)} Versuch{'en' if len(gruende) > 1 else ''}. "
+            f"Grund: {grund.rstrip('. ')}"
+            + {True: ". Ein neuer Prozess sieht die Karte: Neustart des "
+                     "Dienstes hilft.",
+               False: ". Auch ein neuer Prozess sieht keine Karte.",
+               None: ""}[neu]))
         modell = laden("cpu", "int8")
         geht, fehler = grafikkarte.probe(modell)
         if not geht:
-            print(f"Auch auf der CPU scheitert die Erkennung: {fehler}")
+            print(warnung(f"Auch auf der CPU scheitert die Erkennung: "
+                          f"{whisper_laden.grund_kuerzen(fehler)}"))
             return modell, "cpu (int8), fehlerhaft"
         return modell, "cpu (int8), Rückfall von der Grafikkarte"
 
@@ -5158,6 +5210,11 @@ def app_bauen(lauf, basis, port=8000, tonquelle=None, kanalscan=None):
                 # und einer Adresse, die nicht stimmt.
                 "adresse": lauf.adresse or "",
                 "rechenwerk": getattr(lauf.werk, "rechenwerk", ""),
+                # Warum die CPU (0.5.4), gekuerzt und ohne Pfade; leer
+                # auf der Karte. Und ob ein Neustart des Dienstes hilft.
+                "rechenwerk_grund": getattr(lauf.werk, "rueckfall_grund", ""),
+                "rechenwerk_neustart": bool(getattr(
+                    lauf.werk, "rueckfall_neustart_hilft", False)),
                 "stt_fehler": (lauf.stt_fehler
                                if lauf.stt_fehler["anzahl"] else None),
                 "gesamt": sum(lauf.anzahl.values()),

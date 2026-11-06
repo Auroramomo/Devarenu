@@ -67,6 +67,12 @@ WHISPER_SPRACHE = "de"
 WHISPER_BEAM = 5
 WHISPER_VAD = True
 
+# Wenn die Karte beim Start nicht will (0.5.4, nach Rostock 31.10. und
+# 06.11.2026): so viele WEITERE Versuche im Abstand von ABSTAND_S, erst
+# dann die CPU. Siehe whisper_laden.py.
+WHISPER_KARTE_VERSUCHE = 3
+WHISPER_KARTE_ABSTAND_S = 15
+
 # Zeichenbudget fuer den initial_prompt. Whisper schneidet bei 224 Token
 # hart ab. Deutsch braucht grob 2,5 bis 3 Zeichen je Token, 520 Zeichen
 # liegen damit sicher darunter. Nicht ohne Messung hochsetzen.

@@ -460,7 +460,10 @@ def unit_text():
     port = url.rsplit(":", 1)[1].split("/")[0]
     import pwd
     name = pwd.getpwuid(benutzer()[0]).pw_name
+    # @ORDNER@ seit 0.5.4: ExecStartPre ruft cuda_abwarten.py aus dem
+    # Projektordner, mit dessen venv.
     text = (vorlage.replace("@BENUTZER@", name)
+            .replace("@ORDNER@", str(BASIS))
             .replace("@LLAMA_SERVER@", str(OPT / "aktuell" / "llama-server"))
             .replace("@GGUF@", str(ORDNER / config.LLAMA_GGUF_NAME))
             .replace("@LLAMA_PORT@", port))

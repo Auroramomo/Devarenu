@@ -289,6 +289,41 @@ pruefe("nichts geladen", [], Anfragen.liste)
 pruefe("nichts neu gestartet oder umgeschaltet", False,
        any(w in r.systemctl() for w in ("restart", "enable", "disable",
                                         "daemon-reload", "stop")))
+
+titel("2b) Rostock 0.5.3 -> 0.5.4: die Unit von 0.5.3 wird neu geschrieben")
+# Erst die Unit, wie sie 0.5.3 geschrieben hat (Vorlage aus dem Tag),
+# dann die neue Vorlage, wie nach dem Vorspulen im Update.
+alt = subprocess.run(["git", "-C", str(WURZEL), "show",
+                      "v0.5.3:devarenu-llama.service.vorlage"],
+                     capture_output=True, text=True)
+if alt.returncode == 0:
+    shutil.copy2(r.kopie / "devarenu-llama.service.vorlage",
+                 r.ort / "vorlage-neu")
+    (r.kopie / "devarenu-llama.service.vorlage").write_text(alt.stdout)
+    r.starten()
+    unit = (r.ort / "units" / "devarenu-llama.service").read_text()
+    pruefe("Ausgangslage: Unit von 0.5.3, ohne Warten", False,
+           "cuda_abwarten" in unit)
+    shutil.copy2(r.ort / "vorlage-neu", r.kopie / "devarenu-llama.service.vorlage")
+    Anfragen.liste.clear()
+    r.starten()
+    print("      " + r.ergebnis())
+    unit = (r.ort / "units" / "devarenu-llama.service").read_text()
+    pruefe("Rueckgabe 0", 0, r.rc)
+    pruefe("Unit neu geschrieben, mit ExecStartPre", True,
+           f"ExecStartPre=-{r.kopie}/.venv/bin/python -u {r.kopie}/"
+           f"cuda_abwarten.py llama {r.ort}/opt/aktuell/llama-server" in unit)
+    pruefe("mit Startfrist", True, "TimeoutStartSec=300" in unit)
+    log = r.systemctl()
+    pruefe("systemd neu geladen, dann llama-server neu gestartet", True,
+           "daemon-reload" in log and "restart devarenu-llama" in log
+           and log.index("daemon-reload") < log.index("restart devarenu-llama"))
+    pruefe("llama-server laeuft und ist eingeschaltet", (True, True),
+           (r.aktiv("devarenu-llama"), r.an("devarenu-llama")))
+    pruefe("nichts geladen (Teile lagen schon da)", [], Anfragen.liste)
+else:
+    print("   !     v0.5.3 gibt es nicht als Tag -- Fall nicht geprueft")
+    FEHLER += 1
 r.weg()
 
 titel("3) Der Download reisst ab und wird fortgesetzt")

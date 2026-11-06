@@ -1370,6 +1370,9 @@ const TEXTE={
    stt_hin:"Die Erkennung scheitert seit {n} Abschnitten: {was}",
    cpu_hin:"Die Erkennung läuft auf der CPU ({was}). Für den Livebetrieb "
      +"ist das zu langsam.",
+   cpu_grund:" Grund: {grund}.",
+   cpu_neustart:" Die Grafikkarte ist inzwischen bereit: den Rechner neu "
+     +"starten, dann rechnet die Erkennung wieder auf ihr.",
    upd_jetzt:"Jetzt einspielen",
    upd_wird:"Wird eingespielt, das dauert eine Minute. Der Dienst startet "
      +"dabei neu.",
@@ -1846,6 +1849,9 @@ const TEXTE={
    stt_hin:"Recognition has been failing for {n} segments: {was}",
    cpu_hin:"Recognition is running on the CPU ({was}). That is too slow "
      +"for live use.",
+   cpu_grund:" Reason: {grund}.",
+   cpu_neustart:" The graphics card is ready by now: restart the computer "
+     +"and recognition runs on it again.",
    upd_jetzt:"Install now",
    upd_wird:"Installing, this takes a minute. The service restarts while "
      +"it does.",
@@ -3668,8 +3674,15 @@ async function lies(){
         .split("{was}").join(d.stt_fehler.text);
     }else if(cpu){
       rechenwarnung.hidden = false;
+      // Der Grund seit 0.5.4: bis dahin stand hier nur "Rueckfall",
+      // der Grund allein im Journal.
       rechenwarnung.textContent =
-        TEXTE[UI].cpu_hin.split("{was}").join(d.rechenwerk);
+        TEXTE[UI].cpu_hin.split("{was}").join(d.rechenwerk)
+        + (d.rechenwerk_grund
+           ? TEXTE[UI].cpu_grund.split("{grund}")
+               .join(String(d.rechenwerk_grund).replace(/[.\s]+$/, ""))
+           : "")
+        + (d.rechenwerk_neustart ? TEXTE[UI].cpu_neustart : "");
     }else{
       rechenwarnung.hidden = true;
     }

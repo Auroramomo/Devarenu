@@ -6,6 +6,71 @@ können, was seither dazugekommen ist.
 
 ---
 
+## 0.5.4 — Erst starten, wenn die Grafikkarte bereit ist
+
+*06.11.2026. Anlass: Rostock, Kaltstart am 06.11. (ebenso am 31.10.).*
+
+**Der Befund aus dem Journal.** 09:13:05 sind `nvidia`, `nvidia_uvm`
+und `nvidia_drm` geladen. 09:13:07,9 startet devarenu-llama, 0,4 s
+später meldet llama-server „ggml_cuda_init: failed to initialize CUDA:
+no CUDA-capable device is detected“ und läuft still auf der CPU weiter.
+09:13:11,5 startet devarenu, Whisper meldet „CUDA failed with error no
+CUDA-capable device is detected“ und fällt auf die CPU zurück. Später,
+ohne jede Änderung am System, beide Dienste neu gestartet: beide auf der
+Karte. Der Treiber ist also geladen, CUDA aber einige Sekunden noch
+nicht bereit. Seit 0.5.2 startet llama-server sehr früh, devarenu direkt
+danach; vorher verschaffte der Start von Ollama genug Zeit.
+
+**Ein Fehlschlag klebt am Prozess** (gemessen auf dem
+Entwicklungsrechner): ein Prozess, der CUDA einmal ohne Gerät gesehen
+hat, sieht auch dann keines, wenn es danach da wäre. Abhilfe ist darum
+nur ein Warten **vor** dem Start, in einem eigenen Prozess.
+
+**Beide Units warten auf CUDA** (`cuda_abwarten.py`, als
+`ExecStartPre=-` in `devarenu-llama.service` und `devarenu.service`):
+llama, bis `llama-server --list-devices` eine Zeile `CUDAn:` nennt
+(b11962 gibt in beiden Fällen 0 zurück, ohne Gerät steht dort
+„(none)“); devarenu, bis `ctranslate2.get_cuda_device_count()` im venv
+mindestens 1 sagt. Alle 2 s, höchstens 120 s, danach eine Warnung
+(Stufe 4) und trotzdem Start, damit ein Rechner ohne Karte nicht hängt.
+Ohne `nvidia-smi` und im Testmodus wird nicht gewartet. Jede Wartezeit
+steht im Journal, auch 0 s. Die Startfrist beider Units ist 300 s (die
+Vorgabe von systemd, 90 s, bräche das Warten ab).
+
+**Whisper versucht die Karte bis zu dreimal weiter,** je 15 s Abstand
+(`whisper_laden.py`, `config.WHISPER_KARTE_*`), jeder Grund als
+Warnung im Journal, erst dann die CPU. Wegen des klebenden Fehlschlags
+hilft das bei vorübergehenden Fehlern auf der Karte (Speicher,
+Bibliotheken), nicht beim Rostocker Fall — gegen den steht das Warten
+oben. Ein gescheiterter Versuch gibt sein Modell frei (`unload_model`);
+gemessen auf der RTX 5080 mit large-v3-turbo float16: Modell gehalten
+2212 MiB, nach drei gescheiterten Versuchen jeweils 260 MiB (der
+CUDA-Kontext des Prozesses), kein Wachsen.
+
+**Der Grund des Rückfalls steht am Pult** im roten Hinweis, deutsch und
+englisch, gekürzt und ohne Pfade (`/api/zustand`: `rechenwerk_grund`).
+Sieht nach dem Rückfall ein frischer Prozess die Karte, sagt der
+Hinweis: Rechner neu starten (`rechenwerk_neustart`). **Der Rückfall
+ist eine Warnung im Journal**, eine Zeile mit Grund.
+
+**Das Update schreibt beide Units neu**, auf jedem Weg (Pult-Knopf,
+Fenster, Stick, von Hand): `devarenu.service` in `aktualisierung.sh`,
+`devarenu-llama.service` in `llama_einrichten.py` (die Vorlage kennt
+dafür jetzt `@ORDNER@`); beide danach `daemon-reload`, llama-server
+wird neu gestartet und geprüft.
+
+Neue Prüfstände: `cuda_abwarten_test.py` (Gerät kommt nach 1 s, nie,
+kein nvidia-smi, Testmodus, Kaputtes; beide Units gerendert, mit
+`systemd-analyze verify`), `whisper_laden_test.py` (Wiederholung mit
+Attrappe, Freigabe, Warnstufe, `/api/zustand`), `rechenwerk_grund_test.mjs`
+(Hinweis am Pult, DE/EN). `llama_einrichten_test.py`: die Unit von
+0.5.3 wird neu geschrieben. `einspielweg_test.sh` spielt auch von
+v0.5.3 aus ein und prüft dort die neu geschriebene `devarenu.service`;
+er nimmt dafür auch neue, noch nicht verfolgte Dateien in den neuen
+Stand.
+
+---
+
 ## 0.5.3 — Ollama bleibt, wenn llama-server die Probe nicht besteht
 
 *29.10.2026.*
