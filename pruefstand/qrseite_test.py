@@ -195,6 +195,81 @@ try:
     pruefe("die Verweise auf PNG-Dateien sind weg", False,
            "/qr.png" in datei)
 
+    print("\n\033[1m== 3) Eine Adresse fuer Seite, PNG und Berichtlink\033[0m")
+    # Bis 0.5.4 rechnete jede der drei Stellen die Adresse selbst
+    # (server.py: /qr, /qr.png, bericht_link). Jetzt fragt jede
+    # hoereradresse(). Geprueft am Rechner als Router: dort steht die
+    # Adresse fest und haengt nicht davon ab, in welchem Netz dieser
+    # Pruefstand gerade laeuft.
+    import segno
+
+    def hole_bytes(weg):
+        with urllib.request.urlopen(
+                f"http://127.0.0.1:{PORT}{weg}", timeout=30) as a:
+            return a.read()
+
+    def adresse_auf(html):
+        m = re.search(r"<b>Adresse</b><span>([^<]*)</span>", html)
+        return m.group(1) if m else None
+
+    # Dieselben Angaben wie in server.py (bild() in /qr, qr_png). Wer
+    # dort Groesse oder Farbe aendert, aendert sie auch hier -- der
+    # Vergleich Byte fuer Byte ist der einzige Weg, ohne ein Lesegeraet
+    # zu sagen, WAS in einem Code steht.
+    def svg_fuer(inhalt):
+        return segno.make(inhalt, error="m").svg_data_uri(
+            scale=14, border=2, dark="#141f52", light="#ffffff")
+
+    def png_fuer(inhalt):
+        import io
+        code = segno.make(inhalt, error="m")
+        puffer = io.BytesIO()
+        code.save(puffer, kind="png",
+                  scale=max(4, 1200 // code.symbol_size(border=2)[0]),
+                  border=2, dark="#141f52", light="#ffffff")
+        return puffer.getvalue()
+
+    lauf.terminate()
+    lauf.wait(timeout=15)
+    SAAL = "http://10.0.0.1/"
+    (ARBEIT / "netz.json").write_text(json.dumps({
+        "router": True, "adresse": "10.0.0.1", "maske": 24,
+        "schnittstelle": "lo"}), encoding="utf-8")
+    lauf = mithoeren(subprocess.Popen(
+        [str(ARBEIT / ".venv/bin/python"), "server.py",
+         "--port", str(PORT), "--nur-text"],
+        cwd=ARBEIT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT),
+        "Server als Router")
+    for _ in range(90):
+        try:
+            hole("/api/sprachen")
+            break
+        except Exception:
+            time.sleep(1)
+    else:
+        print(f"   {ROT}FEHL{AUS}  der Server kam als Router nicht hoch")
+        FEHLER += 1
+        raise SystemExit(1)
+
+    seite3 = hole("/qr")
+    pruefe("als Router steht die Saaladresse auf der Seite", SAAL,
+           adresse_auf(seite3))
+    pruefe("der Code auf der Seite traegt genau sie", True,
+           svg_fuer(SAAL) in seite3)
+    pruefe("das PNG traegt dieselbe", True,
+           hole_bytes("/qr.png?was=seite") == png_fuer(SAAL))
+    pruefe("der Berichtlink beginnt mit ihr",
+           SAAL + "fehlerbericht.txt?schnell=1",
+           json.loads(hole("/api/betreuer"))["bericht_link"])
+    # Die Seite wird hier ueber 127.0.0.1 geholt. Das darf nie im Code
+    # landen: fuer jedes Handy ist das es selbst.
+    pruefe("die Adresse des Aufrufers steht nicht im Code", False,
+           svg_fuer(f"http://127.0.0.1:{PORT}/") in seite3)
+    # Eine ausdruecklich mitgegebene Adresse gilt weiter, wie bisher.
+    seite4 = hole("/qr?adresse=beispiel.invalid")
+    pruefe("?adresse= schlaegt die eigene weiterhin",
+           "https://beispiel.invalid/", adresse_auf(seite4))
+
 finally:
     if lauf and lauf.poll() is None:
         lauf.terminate()

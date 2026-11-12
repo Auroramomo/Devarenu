@@ -4,6 +4,13 @@ Was sich für Gemeinde und Pult geändert hat. Ausführlich:
 `AENDERUNGEN.md`. Hier stehen nur die letzten Fassungen — ältere
 fallen heraus, damit dies ein Blatt bleibt.
 
+**0.5.5 — in Arbeit**
+
+- **Die Durchsicht prüft das Saalnetz wieder** (Adressvergabe, Namen,
+  Internetprüfung der Handys). Seit langem übersprang sie das still.
+- Der Adress-Code zum Herunterladen zeigt immer dieselbe Adresse wie
+  die Seite für den Beamer.
+
 **0.5.4 — 06.11.2026**
 
 - **Nach dem Einschalten warten Erkennung und Übersetzung, bis die

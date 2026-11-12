@@ -99,10 +99,24 @@ def _system_spuren():
     return konf, profil
 
 
+def dnsmasq_konf_finden():
+    """Die Konfiguration, die netz_einrichten.sh fuer dnsmasq erzeugt hat.
+
+    Der heutige Ort zuerst, dann der von vor 0.2.12. Liegt an keinem
+    etwas, kommt der heutige zurueck -- als der Ort, an dem sie fehlt.
+
+    Eine Stelle fuer alle, die danach fragen: pruefen.sh suchte bis
+    0.5.4 weiter am alten Ort und haette auf jedem Rechner, der seit
+    0.2.12 umgebaut wurde, "fehlt" gemeldet."""
+    if DNSMASQ_KONF.exists() or not DNSMASQ_KONF_ALT.exists():
+        return DNSMASQ_KONF
+    return DNSMASQ_KONF_ALT
+
+
 def _aus_system_lesen():
     """Liest Adresse und Schnittstelle aus der erzeugten Konfiguration."""
     daten = vorgabe()
-    quelle = DNSMASQ_KONF if DNSMASQ_KONF.exists() else DNSMASQ_KONF_ALT
+    quelle = dnsmasq_konf_finden()
     try:
         text = quelle.read_text(encoding="utf-8")
     except Exception:

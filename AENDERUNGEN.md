@@ -6,6 +6,75 @@ können, was seither dazugekommen ist.
 
 ---
 
+## 0.5.5 — Die Durchsicht sieht das Saalnetz wieder
+
+*In Arbeit, begonnen am 12.11.2026. Anlass: wieder Verbindungsprobleme
+im Saal, und die Durchsicht sagte dazu nichts.*
+
+**`pruefen.sh` hat den Abschnitt „Saalnetz“ seit 0.2.12 auf keinem
+Rechner ausgeführt.** Er hing an `config.NETZ_ROUTER`, und das gibt es
+seit 0.2.12 nicht mehr — ob ein Rechner Router ist, steht seither in
+`netz.json`. Die Abfrage hatte eine Vorgabe (`getattr(config,
+'NETZ_ROUTER', False)`), also gab es weder einen Fehler noch eine
+Zeile: ob dnsmasq läuft, ob der DNS die Prüfnamen auf uns zeigt und
+alles andere unauflösbar lässt, ob die Prüfadressen byte-genau
+antworten und ob ein zweiter DHCP-Server Adressen verteilt, blieb
+ungeprüft, und die Zusammenzählung am Ende war trotzdem grün. Die
+Firewall-Prüfung ein paar Zeilen darüber fragte schon `netzzustand.py`;
+jetzt fragen beide dieselbe Stelle, einmal.
+
+**Die dnsmasq-Konfiguration wurde am Ort von vor 0.2.12 gesucht**
+(`/etc/dnsmasq.d/devarenu.conf`). Wäre der Abschnitt gelaufen, hätte er
+auf jedem seither umgebauten Rechner „fehlt“ gemeldet. Wo sie liegt,
+sagt jetzt `netzzustand.dnsmasq_konf_finden()`: `/etc/devarenu/`, und
+der alte Ort nur noch, wenn dort etwas liegt und am neuen nicht.
+
+**Nach diesem Update kann `bash pruefen.sh` in Rostock rote Zeilen
+zeigen, die es vorher nicht gab.** Das sind dann Befunde am Netz, keine
+Folge des Updates — sie wurden bisher nur nie angesehen. Kein
+automatischer Weg wertet den Abschnitt aus: der Gesundheitscheck nach
+einem Update (`gesundheit.sh`) und die Hinweise am Pult kommen aus
+`systemcheck.py`, das `pruefen.sh` nicht aufruft; die Berichte, die von
+selbst entstehen, überspringen `pruefen.sh`. Ein roter Saalnetz-Befund
+rollt also kein Update zurück und löst am Pult nichts aus. Nur der
+ausführliche Fehlerbericht, von Hand am Pult abgerufen, lässt
+`pruefen.sh` laufen und übernimmt daraus die eine Zeile mit den drei
+Zahlen.
+
+**Seite, PNG und Berichtlink fragen dieselbe Adresse**
+(`hoereradresse()` in `server.py`). Bis 0.5.4 rechneten `/qr`,
+`/qr.png` und der Link auf den Fehlerbericht jeweils selbst, unter
+welcher Adresse ein Handy im Saal den Rechner erreicht. Die Reihenfolge
+ist unverändert: als Router die feste Adresse aus `netz.json` (Port
+80), sonst die erkannte LAN-Adresse mit Port. Für die QR-Seite und den
+Berichtlink ändert sich nichts.
+
+**Eine Änderung am Adress-Code als PNG:** Kennt der Rechner gar keine
+Saaladresse, nahm die QR-Seite schon bisher als Letztes die Adresse,
+mit der der Aufrufer gekommen ist (`X-Forwarded-Host`, sonst `Host`;
+gedacht für den Tunnel der Fernwartung), `/qr.png` antwortete dagegen
+404 — die Seite zeigte einen Code und bot darunter einen Verweis an,
+der ins Leere ging. Jetzt nimmt das PNG denselben Weg. Diese Angabe
+des Aufrufers wird **nicht geprüft**, nur `localhost` und `127.*`
+fallen heraus. Sie erreicht aber allein den, der sie geschickt hat: die
+Antwort wird nirgends für andere zwischengespeichert (`no-store` beim
+PNG, die Seite je Browser), und auf einem Rechner, der Router ist oder
+eine LAN-Adresse hat, kommt der Weg gar nicht zum Zug. Wer der Wand
+eine andere Adresse geben will, konnte das mit `/qr?adresse=…` schon
+immer, und zwar ausdrücklich.
+
+Prüfstände. Neu: `pruefen_saalnetz_test.py` — das echte `pruefen.sh` in
+einer Wegwerfkopie, mit den Attrappen und ohne ein Paket nach draußen:
+der Abschnitt erscheint genau dann, wenn `netz.json` Router sagt; die
+Konfiguration wird am neuen Ort gesucht, am alten nur ersatzweise; und
+jeder Name, den `pruefen.sh` aus `config.py` liest, steht dort auch —
+die Prüfung, die den Fehler von vornherein gefangen hätte. Gegen das
+`pruefen.sh` von 0.5.4: 14 Fehler. Erweitert: `qrseite_test.py` — als
+Router tragen die Seite, ihr Code, das PNG und der Berichtlink dieselbe
+Adresse, und die des Aufrufers steht nicht darin.
+
+---
+
 ## 0.5.4 — Erst starten, wenn die Grafikkarte bereit ist
 
 *06.11.2026. Anlass: Rostock, Kaltstart am 06.11. (ebenso am 31.10.).*

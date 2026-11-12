@@ -5642,6 +5642,58 @@ def app_bauen(lauf, basis, port=8000, tonquelle=None, kanalscan=None):
                 "bekannt": erg["sicher"], "neu": erg["unsicher"],
                 "prompt": lauf.werk.stt_prompt}
 
+    def hoereradresse(request=None):
+        """Die Adresse, unter der ein HANDY IM SAAL diesen Rechner
+        erreicht, mit Schraegstrich am Ende -- oder "", wenn es keine
+        gibt.
+
+        Eine Funktion fuer alle, die sie brauchen: die QR-Seite, der
+        Adress-Code als PNG und der Link auf den Fehlerbericht. Bis
+        0.5.4 rechnete jede der drei Stellen selbst, und die QR-Seite
+        kannte einen Weg mehr als das PNG, das sie zum Herunterladen
+        anbietet: ueber einen Tunnel zeigte die Seite einen Code, und
+        der Verweis darunter antwortete "keine Adresse bekannt".
+
+        Nicht die Adresse, unter der gerade jemand das Pult geoeffnet
+        hat. Wer es ueber http://localhost:8000/pult aufruft, bekam bis
+        0.2.11 "localhost" in den Code gedruckt. Der Beamer zeigte das
+        dann dem ganzen Saal, und jedes Handy landete bei sich selbst.
+
+        request: nur wer einen Aufruf mitgibt, bekommt als Letztes die
+        Adresse, mit der der Aufrufer gekommen ist. Der Berichtlink
+        gibt keinen mit -- er ist fuer ein Handy im Saal gedacht und
+        bleibt ohne Saaladresse leer."""
+        lage = netzzustand.laden()[0]
+        if lage["router"] and lage["adresse"]:
+            # Ist dieser Rechner der Router, steht die Adresse fest.
+            # Port 80, denn darauf hoert er dann auch.
+            adresse = f"http://{lage['adresse']}/"
+        elif lauf.adresse:
+            # Sonst die erkannte LAN-Adresse. Sie ist das, was
+            # adresse_suchen() gefunden hat, und die kennen die Handys.
+            adresse = f"http://{lauf.adresse}:{a_port[0]}/"
+        elif request is not None:
+            # Erst als Letztes das, womit der Aufrufer gekommen ist.
+            # Ein Tunnel (x-forwarded-host) gehoert hierher: wer von
+            # aussen zusieht, hat keine LAN-Adresse.
+            weiter = request.headers.get("x-forwarded-host")
+            gastgeber = weiter or request.headers.get("host") \
+                or request.url.netloc
+            schema = (request.headers.get("x-forwarded-proto")
+                      or ("https" if weiter else request.url.scheme))
+            adresse = f"{schema}://{gastgeber}/"
+        else:
+            return ""
+
+        # localhost taugt nie: das ist fuer jedes Handy es selbst.
+        if request is not None and re.search(
+                r"//(localhost|127\.|\[::1\])", adresse):
+            if lauf.adresse:
+                adresse = f"http://{lauf.adresse}:{a_port[0]}/"
+            else:
+                adresse = ""
+        return adresse
+
     @app.get("/qr")
     def qr(request: Request, ssid: str = "", passwort: str = "",
            adresse: str = "", herunterladen: int = 0):
@@ -5666,40 +5718,8 @@ def app_bauen(lauf, basis, port=8000, tonquelle=None, kanalscan=None):
         # tatsaechlich erreicht hat, und damit die einzige, die auch fuer
         # die Handys im Raum funktioniert.
         if not adresse:
-            # Die Adresse im QR-Code muss die sein, unter der ein HANDY
-            # IM SAAL diesen Rechner erreicht -- nicht die, unter der
-            # gerade jemand das Pult geoeffnet hat. Wer das Pult ueber
-            # http://localhost:8000/pult aufruft, bekam bis 0.2.11
-            # "localhost" in den Code gedruckt. Der Beamer zeigte das
-            # dann dem ganzen Saal, und jedes Handy landete bei sich
-            # selbst.
-            lage = netzzustand.laden()[0]
-            if lage["router"] and lage["adresse"]:
-                # Ist dieser Rechner der Router, steht die Adresse fest.
-                # Port 80, denn darauf hoert er dann auch.
-                adresse = f"http://{lage['adresse']}/"
-            elif lauf.adresse:
-                # Sonst die erkannte LAN-Adresse. Sie ist das, was
-                # adresse_suchen() gefunden hat, und die kennen die
-                # Handys.
-                adresse = f"http://{lauf.adresse}:{a_port[0]}/"
-            else:
-                # Erst als Letztes das, womit der Aufrufer gekommen
-                # ist. Ein Tunnel (x-forwarded-host) gehoert hierher:
-                # wer von aussen zusieht, hat keine LAN-Adresse.
-                weiter = request.headers.get("x-forwarded-host")
-                gastgeber = weiter or request.headers.get("host") \
-                    or request.url.netloc
-                schema = (request.headers.get("x-forwarded-proto")
-                          or ("https" if weiter else request.url.scheme))
-                adresse = f"{schema}://{gastgeber}/"
-
-            # localhost taugt nie: das ist fuer jedes Handy es selbst.
-            if re.search(r"//(localhost|127\.|\[::1\])", adresse):
-                if lauf.adresse:
-                    adresse = f"http://{lauf.adresse}:{a_port[0]}/"
-                else:
-                    adresse = ""
+            # Dieselbe Adresse wie im PNG und im Berichtlink.
+            adresse = hoereradresse(request)
         elif not adresse.startswith("http"):
             adresse = "https://" + adresse
         if not adresse.endswith("/"):
@@ -5983,14 +6003,10 @@ def app_bauen(lauf, basis, port=8000, tonquelle=None, kanalscan=None):
 
         Mit gesetztem Pult-Passwort haengt ein Einmalschluessel dran.
         Ohne Passwort bleibt der Link kurz."""
-        lage = netzzustand.laden()[0]
-        if lage["router"] and lage["adresse"]:
-            grund = f"http://{lage['adresse']}/fehlerbericht.txt?schnell=1"
-        elif lauf.adresse:
-            grund = (f"http://{lauf.adresse}:{a_port[0]}"
-                     f"/fehlerbericht.txt?schnell=1")
-        else:
+        saaladresse = hoereradresse()
+        if not saaladresse:
             return ""
+        grund = saaladresse + "fehlerbericht.txt?schnell=1"
         if wache.gesetzt:
             grund += "&schluessel=" + wache.schluessel.neu()
         return grund
@@ -6071,7 +6087,7 @@ def app_bauen(lauf, basis, port=8000, tonquelle=None, kanalscan=None):
         return datei_ausliefern(request, datei, "application/pdf", name)
 
     @app.get("/qr.png")
-    def qr_png(was: str = "seite"):
+    def qr_png(request: Request, was: str = "seite"):
         """Ein QR-Code als PNG, gross genug fuer Beamer und Druck.
 
         Erzeugt bei jedem Abruf neu und NIE im Repo abgelegt: der
@@ -6096,12 +6112,10 @@ def app_bauen(lauf, basis, port=8000, tonquelle=None, kanalscan=None):
                       f"P:{maskieren(lauf.wlan.get('passwort', ''))};;")
             name = "devarenu-wlan.png"
         else:
-            lage = netzzustand.laden()[0]
-            if lage["router"] and lage["adresse"]:
-                inhalt = f"http://{lage['adresse']}/"
-            elif lauf.adresse:
-                inhalt = f"http://{lauf.adresse}:{a_port[0]}/"
-            else:
+            # Dieselbe Adresse wie auf der QR-Seite, die dieses PNG zum
+            # Herunterladen anbietet.
+            inhalt = hoereradresse(request)
+            if not inhalt:
                 return JSONResponse({"fehler": "keine Adresse bekannt"},
                                     status_code=404)
             name = "devarenu-seite.png"

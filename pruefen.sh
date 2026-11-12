@@ -230,6 +230,20 @@ else
   info "unerheblich -- der Server sucht die Adresse selbst weiter."
 fi
 
+# Ist dieser Rechner der Router fuer das Saalnetz? Einmal gefragt, unten
+# zweimal gebraucht (Firewall, Saalnetz). Die Antwort steht in netz.json
+# und kommt ueber netzzustand.py -- nicht mehr aus config.py: dort gibt
+# es NETZ_ROUTER seit 0.2.12 nicht mehr. Der Abschnitt "Saalnetz" fragte
+# bis 0.5.4 trotzdem danach, bekam immer "nein" und lief deshalb auf
+# keinem Rechner: dnsmasq, DNS, Pruefadressen und der zweite DHCP-Server
+# blieben ungeprueft, ohne dass eine Zeile davon etwas sagte.
+# tail -1: ist netz.json unlesbar, sagt netzzustand das in einer Zeile
+# davor.
+RECHNER_IST_ROUTER="$("$PYJSON" -c "
+import sys; sys.path.insert(0, '.')
+import netzzustand; print('ja' if netzzustand.ist_router() else 'nein')
+" 2>/dev/null | tail -1)"
+
 # Sperrt eine Firewall den Port? Von diesem Rechner aus faellt das nie
 # auf: Loopback ist frei, und auch die eigene LAN-Adresse antwortet. Erst
 # das Handy im Saal laeuft in die Wand -- und bis dahin steht hier alles
@@ -251,10 +265,7 @@ if [ -f "$ORDNER/firewall.sh" ]; then
   # Namen bekommt, und 80 fuer die Pruefadressen der Hersteller. Bis
   # 0.2.11 wurde nur 8000 geprueft -- und genau die anderen drei
   # fehlten auf dem Gemeinderechner.
-  if [ "$("$PYJSON" -c "
-import sys; sys.path.insert(0, '.')
-import netzzustand; print('ja' if netzzustand.ist_router() else 'nein')
-" 2>/dev/null)" = "ja" ] && command -v ufw >/dev/null; then
+  if [ "${RECHNER_IST_ROUTER:-nein}" = "ja" ] && command -v ufw >/dev/null; then
     KARTE="$("$PYJSON" -c "
 import sys; sys.path.insert(0, '.')
 import netzzustand; print(netzzustand.laden()[0]['schnittstelle'])
@@ -284,12 +295,7 @@ fi
 # Nur wenn dieser Rechner der Router ist. Ohne den Umbau gibt es hier
 # nichts zu pruefen, und eine Reihe roter Zeilen auf einem Rechner, der
 # gar nicht umgebaut wurde, waere eine falsche Fehlersuche.
-NETZROUTER="$("$PYJSON" -c "
-import sys; sys.path.insert(0, '.')
-import config; print('ja' if getattr(config, 'NETZ_ROUTER', False) else 'nein')
-" 2>/dev/null)"
-
-if [ "${NETZROUTER:-nein}" = "ja" ]; then
+if [ "${RECHNER_IST_ROUTER:-nein}" = "ja" ]; then
 blau "Saalnetz"
 
 # Laeuft dnsmasq? Ohne ihn bekommt kein Handy eine Adresse -- das Netz
@@ -331,8 +337,14 @@ else
   info "  sudo sysctl -w net.ipv4.ip_forward=0"
 fi
 
-# Steht die Option 114 in der erzeugten Konfiguration?
-CONF=/etc/dnsmasq.d/devarenu.conf
+# Steht die Option 114 in der erzeugten Konfiguration? Wo die liegt,
+# sagt netzzustand.py: seit 0.2.12 unter /etc/devarenu/, davor unter
+# /etc/dnsmasq.d/. Bis 0.5.4 stand hier fest der alte Ort.
+CONF="$("$PYJSON" -c "
+import sys; sys.path.insert(0, '.')
+import netzzustand; print(netzzustand.dnsmasq_konf_finden())
+" 2>/dev/null | tail -1)"
+CONF="${CONF:-/etc/devarenu/dnsmasq.conf}"
 if [ ! -f "$CONF" ]; then
   fehl "$CONF fehlt."
   info "Der Umbau ist nicht gelaufen oder wurde zurueckgenommen:"
