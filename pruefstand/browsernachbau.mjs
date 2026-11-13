@@ -66,6 +66,13 @@ function browserBauen() {
     querySelectorAll() { return []; }
     closest() { return null; }
     scrollIntoView() {}
+    // Nichts ist umbrochen: jedes Rechteck ist leer. Das Mitlaufen
+    // (0.5.5) misst den neuen Abschnitt und laesst es bei Hoehe 0
+    // bleiben -- ob es rollt, prueft mitlaufen_test.mjs in echten
+    // Browsern, nicht dieser Nachbau.
+    getBoundingClientRect() {
+      return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 };
+    }
     focus() {}
     showModal() { this.offen = true; }
     close() { this.offen = false; }
@@ -164,6 +171,9 @@ function browserBauen() {
   fenster.Intl = Intl;
   fenster.performance = performance;
   fenster.addEventListener = () => {};
+  fenster.scrollTo = () => {};
+  fenster.scrollY = 0;
+  fenster.innerHeight = 780;
   fenster.removeEventListener = () => {};
   fenster.dispatchEvent = () => true;
   fenster.window = fenster;

@@ -73,6 +73,78 @@ die Prüfung, die den Fehler von vornherein gefangen hätte. Gegen das
 Router tragen die Seite, ihr Code, das PNG und der Berichtlink dieselbe
 Adresse, und die des Aufrufers steht nicht darin.
 
+### Die Hörerseite läuft wieder mit
+
+*13.11.2026. Anlass: ein Helfer an einem neuen Android-Handy — neue
+Abschnitte kommen unten dazu, die Seite bleibt stehen, der neueste
+liegt unter dem sichtbaren Bereich.*
+
+**Das Mitlaufen gab es, es schaltete sich aber selbst ab.** Kam ein
+Abschnitt, schob `scrollIntoView(block:"end")` seine Unterkante an den
+unteren Bildrand — also hinter die klebende Leiste. Danach galt die
+Seite nur als „am Ende“, wenn bis zum Seitenende weniger als 120 px
+blieben. Übrig waren der Abstand unter dem Abschnitt (46 px) und die
+Höhe der Leiste. Gemessen mit der echten Seite in Chromium und Firefox:
+
+| Lage | Rest nach dem eigenen Rollen | läuft mit |
+|---|---|---|
+| Deutsch, 390 × 780 | 118 px | ja, zwei Pixel unter der Grenze — 73 px jedes Abschnitts hinter der Leiste |
+| dazu 24 px Rand unten (Gestenleiste) | 142 px | nein |
+| Russisch, zweireihige Leiste | 182 px | nein |
+| Schrift 130 %, 360 × 640 | 240 px | nein |
+
+Lag der Rest über der Grenze, erklärte sich die Seite nach ihrem
+**eigenen** ersten Rollen für „nicht am Ende“ und rückte nie wieder
+nach. Am Entwicklungsrechner fiel das nicht auf: dort fehlten zwei
+Pixel. Der Vermerk in `hoererbilder.mjs`, der neueste Abschnitt ende
+46 px über der Leiste, stimmt am Seitenende — dorthin rollte die Seite
+aber nie. Ob am Handy des Helfers der Rand für die Gestenleiste den
+Ausschlag gab, ist eine Vermutung; am Rechner lässt er sich nur
+nachstellen.
+
+**Jetzt:**
+
+- **Gerollt wird ans Seitenende.** Dort steht die Leiste im Fluss unter
+  dem Text, der neueste Abschnitt ganz darüber, und der Rest ist 0 —
+  gleich wie hoch die Leiste ist. Die Reihenfolge bleibt, Neues kommt
+  unten dazu.
+- **Ob jemand nachliest, sagt die Richtung, nicht der Abstand.** Das
+  eigene Rollen geht immer nach unten; nach oben rollt nur ein Mensch.
+  Geht es nach oben und ist das Ende weiter als 40 px weg (gut eine
+  Zeile), ist das Mitlaufen aus. Das Seitenende schaltet es wieder ein.
+- **Der Knopf „zum Neuesten“** erscheint sofort beim Hochrollen, nicht
+  erst mit dem nächsten Abschnitt. Ein Zeichen (↓) mit der Zahl der
+  neuen Abschnitte statt der Pille „Neue Abschnitte (n) ↓“; sein
+  `aria-label` in Deutsch, Englisch, Russisch und Persisch. Er steht am
+  Zeilenende — auf Persisch links — und über der Leiste, so hoch sie
+  gerade ist. Ein Tipp springt ans Ende und schaltet das Mitlaufen ein.
+- **Ein Abschnitt, höher als der Platz zwischen den Leisten** (lange
+  Abschnitte bei großer Schrift): gezeigt wird sein Anfang, gleich
+  unter der Kopfleiste.
+- **`prefers-reduced-motion`:** dann springt die Seite, sonst gleitet
+  sie.
+- Nach *Sprache wechseln* und *Zurück* blieb die alte Pille mit ihrer
+  Zahl stehen; beides wird jetzt zurückgesetzt.
+
+**Die russische und die persische Beschriftung des Knopfs** („К
+последнему отрывку“, „رفتن به تازه‌ترین بخش“) hat kein Muttersprachler
+gesehen. Zu lesen sind sie nicht, nur für Vorleseprogramme zu hören.
+
+Neu: `pruefstand/mitlaufen_test.mjs` — die echte `client.html` in
+Chromium (electron) und Firefox, ohne Fenster und ohne Grafikkarte,
+sieben Lagen je Browser: Deutsch, 24 px Rand unten, Russisch
+zweireihig, Persisch, Schrift 130 %, ohne Leiste, weniger Bewegung. Je
+Lage: am Ende läuft sie mit und jeder neue Abschnitt ist ganz zu sehen;
+20 px zurück zählt nicht; hochgerollt bleibt sie stehen; der Knopf
+springt und schaltet ein; von Hand wieder hinunter läuft sie mit; ein
+Abschnitt höher als der Bildschirm. Gegen die `client.html` von 0.5.4:
+181 Fehlschläge. `browsernachbau.mjs` kennt dafür
+`getBoundingClientRect` und `scrollTo`.
+
+**Nicht geprüft und nur am Gerät zu sehen:** ein echter Finger mit
+seinem Nachschwingen, die ein- und ausfahrende Adressleiste, der echte
+untere Rand eines Handys, Safari.
+
 ---
 
 ## 0.5.4 — Erst starten, wenn die Grafikkarte bereit ist

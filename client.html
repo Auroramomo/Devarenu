@@ -302,18 +302,39 @@ h1{
   padding:3.5rem 1rem; font-size:.95rem;
 }
 
-/* Pille, wenn jemand hochgescrollt hat und nachliest */
+/* Der Knopf "zum Neuesten": da, solange jemand hochgescrollt hat und
+   nachliest. Ein Zeichen statt eines Wortes -- es steht in keiner
+   Sprache falsch; was es heisst, sagt das aria-label.
+
+   inset-inline-end und nicht right: auf Persisch (dir=rtl am
+   html-Element) steht er links, dort wo eine Zeile endet.
+
+   bottom ist nur die Vorgabe fuer eine einreihige Leiste. Wie hoch die
+   Leiste wirklich ist -- zwei Reihen auf Russisch, grosse Schrift, der
+   Rand eines Handys mit Gestenleiste --, misst das Skript beim Zeigen
+   und setzt den Abstand danach. */
 .nachschub{
   position:fixed; z-index:4;
-  left:50%; transform:translateX(-50%);
+  inset-inline-end:var(--rand);
   bottom:calc(5.4rem + env(safe-area-inset-bottom));
-  font-family:var(--schild); font-size:.78rem;
+  width:3rem; height:3rem;
+  font-family:var(--schild); font-size:1.35rem; line-height:1;
   background:var(--tinte); color:#fff;
-  border:0; border-radius:999px;
-  padding:.5rem 1.05rem; cursor:pointer;
+  border:0; border-radius:50%;
+  padding:0; cursor:pointer;
+  box-shadow:0 4px 14px rgba(20,31,82,.28);
   display:none;
 }
 .nachschub.an{display:block}
+/* Wie viele Abschnitte seit dem Hochscrollen dazugekommen sind. Leer
+   heisst: keiner, und dann ist der Kreis nicht da. */
+.nachschub .anzahl{
+  position:absolute; top:-.35rem; inset-inline-end:-.35rem;
+  min-width:1.3rem; height:1.3rem; padding:0 .3rem;
+  border-radius:999px; background:var(--cyan); color:var(--tinte);
+  font-size:.72rem; line-height:1.3rem; text-align:center;
+}
+.nachschub .anzahl:empty{display:none}
 
 /* Der Versuchskasten. Bewusst karg: er ist kein Teil der Bedienung,
    sondern ein Messgeraet, das nur mitfaehrt, wenn jemand es bestellt.
@@ -670,7 +691,9 @@ dialog::backdrop{background:rgba(20,31,82,.42)}
     <p class="leerlauf" id="leerlauf">Sobald gesprochen wird, erscheint hier der erste Abschnitt.</p>
   </div>
 
-  <button class="nachschub" id="nachschub"></button>
+  <button class="nachschub" id="nachschub" type="button"><span
+    aria-hidden="true">↓</span><span class="anzahl" id="nachschub-anzahl"
+    aria-hidden="true"></span></button>
 
   <!-- Nur im Versuch (?versuch=wach). Ohne den Adresszusatz ist
        dieser Kasten nicht da. Nichts davon geht an den Server. Er steht
@@ -917,7 +940,7 @@ const TEXTE = {
       erst:"Zuerst eine Sprache wählen.",
       tonAusschalten:"Ton aus", tonAnschalten:"Ton an", textAusschalten:"Text aus", textAnschalten:"Text an", sprache:"Sprache",
       warten:"Sobald gesprochen wird, erscheint hier der erste Abschnitt.",
-      neu:"Neue Abschnitte", verbinde:"verbindet", live:"live", pause:"Pause",
+      zumNeuesten:"Zum neuesten Abschnitt", verbinde:"verbindet", live:"live", pause:"Pause",
       getrennt:"getrennt",
       warte:"Warte auf das Devarenu-WLAN … die Übersetzung geht gleich weiter",
       wechseln:"Sprache wechseln", abbrechen:"Abbrechen",
@@ -952,7 +975,7 @@ const TEXTE = {
       erst:"Choose a language first.",
       tonAusschalten:"Sound off", tonAnschalten:"Sound on", textAusschalten:"Text off", textAnschalten:"Text on", sprache:"Language",
       warten:"The first section appears once the speaker begins.",
-      neu:"New sections", verbinde:"connecting", live:"live", pause:"paused",
+      zumNeuesten:"Go to the newest section", verbinde:"connecting", live:"live", pause:"paused",
       getrennt:"disconnected",
       warte:"Waiting for the Devarenu wi-fi … the translation continues shortly",
       wechseln:"Change language", abbrechen:"Cancel",
@@ -987,7 +1010,7 @@ const TEXTE = {
       erst:"Сначала выберите язык.",
       tonAusschalten:"Выкл. звук", tonAnschalten:"Вкл. звук", textAusschalten:"Выкл. текст", textAnschalten:"Вкл. текст", sprache:"Язык",
       warten:"Первый отрывок появится, как только начнётся проповедь.",
-      neu:"Новые отрывки", verbinde:"соединение", live:"эфир", pause:"пауза",
+      zumNeuesten:"К последнему отрывку", verbinde:"соединение", live:"эфир", pause:"пауза",
       getrennt:"нет связи",
       warte:"Ждём вай-фай Devarenu … перевод сейчас продолжится",
       wechseln:"Сменить язык", abbrechen:"Отмена",
@@ -1022,7 +1045,7 @@ const TEXTE = {
       erst:"ابتدا یک زبان انتخاب کنید.",
       tonAusschalten:"صدا خاموش", tonAnschalten:"صدا روشن", textAusschalten:"متن خاموش", textAnschalten:"متن روشن", sprache:"زبان",
       warten:"به‌محض آغاز سخنرانی، نخستین بخش اینجا نمایان می‌شود.",
-      neu:"بخش‌های تازه", verbinde:"در حال اتصال", live:"زنده", pause:"مکث",
+      zumNeuesten:"رفتن به تازه‌ترین بخش", verbinde:"در حال اتصال", live:"زنده", pause:"مکث",
       getrennt:"قطع شد",
       warte:"در انتظار وای‌فای Devarenu … ترجمه به‌زودی ادامه می‌یابد",
       wechseln:"تغییر زبان", abbrechen:"انصراف",
@@ -1240,41 +1263,133 @@ function abschnittZeigen(text, zeitpunkt){
   zustand.abschnitte++;
 
   if(zustand.amEnde){
-    el.scrollIntoView({block:"end", behavior:"smooth"});
+    zumNeuestenRollen(el);
   }else{
     zustand.ungelesen++;
-    nachschubZeigen();
+    knopfZumNeuestenZeigen();
   }
-}
-
-function nachschubZeigen(){
-  const k = $("nachschub");
-  k.textContent = `${t().neu} (${zustand.ungelesen}) ↓`;
-  k.classList.add("an");
 }
 
 
 /* ============================================================
-   Nachlesen ohne Wegspringen
-   Wer hochscrollt, wird nicht vom Autoscroll gestört.
+   Mitlaufen und Nachlesen
+   ------------------------------------------------------------
+   Neues kommt UNTEN dazu. Liest jemand am Ende mit, laeuft die
+   Seite mit (zustand.amEnde). Hat er hochgescrollt, bleibt sie
+   stehen, und der Knopf "zum Neuesten" erscheint.
+
+   WARUM NEU (0.5.5). Bis 0.5.4 schob scrollIntoView(block:"end")
+   die Unterkante des neuen Abschnitts an den unteren Bildrand --
+   also HINTER die klebende Leiste -- und danach fragte ein
+   Horcher, ob die Seite "am Ende" steht: weniger als 120 px bis
+   zum Seitenende. Was nach dem eigenen Rollen uebrig blieb, war
+   der Abstand unter dem Abschnitt plus die Hoehe der Leiste.
+   Gemessen (390 x 780, deutsch): 118 px, zwei unter der Grenze.
+   Mit einem Handy, das unten einen Rand fuer die Gestenleiste
+   laesst (+24 px: 142), auf Russisch mit zweireihiger Leiste
+   (182) oder mit grosser Schrift (240) lag es darueber. Dann
+   erklaerte die Seite sich nach ihrem EIGENEN ersten Rollen fuer
+   "nicht am Ende" und lief nie wieder mit. Genau das hat ein
+   Helfer an einem neuen Android-Handy gesehen.
+
+   Zwei Dinge sind darum anders:
+
+   1. Gerollt wird ans SEITENENDE. Dort nimmt die Leiste ihren
+      Platz im Fluss ein, der neueste Abschnitt steht ganz
+      darueber, und bis zum Ende bleiben 0 px -- gleich wie hoch
+      die Leiste ist.
+   2. Ob jemand nachliest, sagt die RICHTUNG, nicht der Abstand:
+      das eigene Rollen geht immer nach unten; nach oben rollt nur
+      ein Mensch. Erst das schaltet das Mitlaufen ab, und erst das
+      Seitenende schaltet es wieder ein.
+
+   Geprueft in pruefstand/mitlaufen_test.mjs, in Chromium und
+   Firefox.
    ============================================================ */
-let scrollUhr = null;
+// So nah am Seitenende gilt jemand als "wieder unten": gut eine Zeile.
+// Mehr waere falsch -- wer drei Zeilen hochgeschoben hat, liest nach.
+const NAH_AM_ENDE_PX = 40;
+// Abstand zwischen der Kopfleiste und einem Abschnitt, der unter ihr
+// beginnen soll.
+const LUFT_UNTER_KOPF_PX = 8;
+let hoeheBeimLetztenRollen = 0;
+
+function seitenRest(){
+  // Wie weit ist es noch bis zum Seitenende?
+  const seite = document.scrollingElement || document.documentElement;
+  return seite.scrollHeight - (window.scrollY + window.innerHeight);
+}
+
+function rollArt(){
+  // Wer dem Geraet gesagt hat, er wolle weniger Bewegung, bekommt
+  // einen Sprung statt eines Gleitens.
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ? "auto" : "smooth";
+}
+
+function zumNeuestenRollen(el){
+  const seite = document.scrollingElement || document.documentElement;
+  const q = el.getBoundingClientRect();
+  if(!q.height) return;        // die Hoeransicht ist gerade nicht im Bild
+  const kopfUnten = document.querySelector(".kopfleiste")
+    .getBoundingClientRect().bottom;
+  const ende = Math.max(0, seite.scrollHeight - window.innerHeight);
+  // Wo stuende die Oberkante des Abschnitts, wenn die Seite am Ende
+  // steht? Ueber der Kopfleiste heisst: er ist hoeher als der Platz
+  // (lange Abschnitte bei grosser Schrift). Dann zaehlt sein ANFANG --
+  // wer mitliest, liest von oben.
+  const obenAmEnde = q.top - (ende - window.scrollY);
+  let ziel = seite.scrollHeight;          // der Browser begrenzt selbst
+  if(obenAmEnde < kopfUnten + LUFT_UNTER_KOPF_PX){
+    ziel = window.scrollY + q.top - kopfUnten - LUFT_UNTER_KOPF_PX;
+  }
+  // Nie nach oben: das wuerde der Horcher unten fuer Nachlesen halten.
+  window.scrollTo({top: Math.max(window.scrollY, ziel), behavior: rollArt()});
+}
+
+function knopfZumNeuestenBeschriften(){
+  const k = $("nachschub");
+  const n = zustand.ungelesen;
+  const wort = t().zumNeuesten + (n ? ` (${n})` : "");
+  k.setAttribute("aria-label", wort);
+  k.title = wort;
+  $("nachschub-anzahl").textContent = n ? String(n) : "";
+}
+
+function knopfZumNeuestenZeigen(){
+  const k = $("nachschub");
+  knopfZumNeuestenBeschriften();
+  // Ueber der Leiste, so hoch sie gerade ist.
+  const leisteOben = document.querySelector(".fussblock")
+    .getBoundingClientRect().top;
+  if(leisteOben > 0)
+    k.style.bottom = Math.round(window.innerHeight - leisteOben + 12) + "px";
+  k.classList.add("an");
+}
+
+function mitlaufenEinschalten(){
+  zustand.amEnde = true;
+  zustand.ungelesen = 0;
+  $("nachschub").classList.remove("an");
+  knopfZumNeuestenBeschriften();
+}
+
 window.addEventListener("scroll", () => {
-  clearTimeout(scrollUhr);
-  scrollUhr = setTimeout(() => {
-    const rest = document.body.scrollHeight - (window.scrollY + window.innerHeight);
-    zustand.amEnde = rest < 120;
-    if(zustand.amEnde){
-      zustand.ungelesen = 0;
-      $("nachschub").classList.remove("an");
-    }
-  }, 90);
+  const hoehe = window.scrollY;
+  const nachOben = hoehe < hoeheBeimLetztenRollen - 2;
+  hoeheBeimLetztenRollen = hoehe;
+  if(seitenRest() <= NAH_AM_ENDE_PX){
+    if(!zustand.amEnde) mitlaufenEinschalten();
+  }else if(nachOben && zustand.amEnde){
+    zustand.amEnde = false;
+    knopfZumNeuestenZeigen();
+  }
 }, {passive:true});
 
 $("nachschub").addEventListener("click", () => {
-  window.scrollTo({top:document.body.scrollHeight, behavior:"smooth"});
-  zustand.amEnde = true; zustand.ungelesen = 0;
-  $("nachschub").classList.remove("an");
+  mitlaufenEinschalten();
+  const seite = document.scrollingElement || document.documentElement;
+  window.scrollTo({top: seite.scrollHeight, behavior: rollArt()});
 });
 
 
@@ -2121,6 +2236,9 @@ function spracheWechseln(neu){
   zustand.sprache = neu;
   const strom = $("strom");
   while(strom.firstChild) strom.removeChild(strom.firstChild);
+  // Der Verlauf ist leer: es gibt nichts nachzulesen und nichts
+  // Ungelesenes. Bis 0.5.4 blieb die Pille mit der alten Zahl stehen.
+  mitlaufenEinschalten();
 
   beschriftungenSetzen();
   aufnahmeHinweis();
@@ -2175,7 +2293,7 @@ function beschriftungenSetzen(){
 
   $("kopf-titel").textContent = x.titel;
   $("kopf-titel").lang = s;
-  $("nachschub").textContent = `${x.neu} ↓`;
+  knopfZumNeuestenBeschriften();
 
   // Der Ton-Knopf sagt, was ein Druck TUT (0.5.2), wie "Dunkler"
   // daneben. Bis 0.5.1 stand dort der Zustand: "Ton" bei laufendem Ton,
@@ -2663,6 +2781,7 @@ $("zurueck").addEventListener("click", () => {
   zustand.laeuft = false;
   $("strom").innerHTML =
     '<p class="leerlauf" id="leerlauf"></p>';
+  mitlaufenEinschalten();
   $("zuhoeren").classList.remove("an");
   $("ankommen").classList.add("an");
   // Nach dem Leeren steht der Hinweistext nicht mehr drin; ihn setzt

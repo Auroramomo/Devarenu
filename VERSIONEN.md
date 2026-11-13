@@ -10,6 +10,9 @@ fallen heraus, damit dies ein Blatt bleibt.
   Internetprüfung der Handys). Seit langem übersprang sie das still.
 - Der Adress-Code zum Herunterladen zeigt immer dieselbe Adresse wie
   die Seite für den Beamer.
+- **Auf dem Handy rückt der Text wieder von selbst nach**, und der
+  neueste Abschnitt steht ganz über der Leiste. Wer zum Nachlesen
+  hochschiebt, bekommt einen Knopf ↓ zurück zum Neuesten.
 
 **0.5.4 — 06.11.2026**
 
