@@ -269,6 +269,64 @@ pruefe("pt: vocês", True, "vocês" in config.ANREDE["pt"])
 pruefe("en, ru, fa bekommen keine", [],
        [s for s in ("en", "ru", "fa") if s in config.ANREDE])
 
+titel("9) Der Anfangsbuchstabe zaehlt (0.5.5)")
+# Bis 0.5.4 traf "ich glaube" den Begriff Glaube und "nach der Weise"
+# den Begriff Weisheit; das Sprachmodell bekam dazu eine "verbindliche"
+# Vorgabe, die nicht in den Satz gehoert. Die Saetze hier sind erfunden.
+
+
+def gefunden(text):
+    return [e.id for e in g.finde(text)]
+
+
+pruefe("'ich glaube, das kann ...' ist nicht der Glaube (C003)", False,
+       "C003" in gefunden("Und ich glaube, das kann jedem so gehen."))
+pruefe("'wir glauben' auch nicht", False,
+       "C003" in gefunden("Daran glauben wir fest."))
+pruefe("'der Glaube' schon", True,
+       "C003" in gefunden("Der Glaube kommt aus der Predigt."))
+pruefe("   auch gebeugt: 'des Glaubens'", True,
+       "C003" in gefunden("Das ist der Anfang des Glaubens."))
+pruefe("'nach der Weise von ...' ist nicht die Weisheit (C154)", False,
+       "C154" in gefunden("Er war Priester nach der Weise Melchisedeks."))
+pruefe("'ein weises Herz' schon -- die Variante 'weise' steht klein", True,
+       "C154" in gefunden("Gib deinem Knecht ein weises Herz."))
+pruefe("   am Satzanfang auch gross: 'Weise handelt, wer ...'", True,
+       "C154" in gefunden("Wir hören zu. Weise handelt, wer zuhört."))
+pruefe("   und am Textanfang", True,
+       "C154" in gefunden("Weise ist, wer auf Gott hört."))
+pruefe("'die Weisheit' wie bisher", True,
+       "C154" in gefunden("Die Weisheit beginnt mit der Furcht des Herrn."))
+pruefe("'wenn wir leiden' ist nicht das Leiden (C089)", False,
+       "C089" in gefunden("Manchmal ist es so, wenn wir leiden."))
+pruefe("'das Leiden' schon", True,
+       "C089" in gefunden("Das Leiden Christi steht im Mittelpunkt."))
+pruefe("'der liebe Bruder' ist nicht die Liebe (C004)", False,
+       "C004" in gefunden("Das hat mir der liebe Bruder erzählt."))
+pruefe("'die Liebe' schon, und 'lieben' wie bisher", [True, True],
+       ["C004" in gefunden("Die Liebe hört niemals auf."),
+        "C004" in gefunden("Wir sollen einander lieben.")])
+# Kleine Varianten (Zeitwoerter, Eigenschaftswoerter) treffen weiter,
+# auch am Satzanfang, wo sie gross stehen.
+pruefe("'gesegnet' mitten im Satz und am Satzanfang (C046)", [True, True],
+       ["C046" in gefunden("Du bist gesegnet."),
+        "C046" in gefunden("Gesegnet ist der Mann, der auf Gott vertraut.")])
+pruefe("nach einem Doppelpunkt beginnt woertliche Rede: 'Vergeben' (C017)",
+       True, "C017" in gefunden("Jesus sagt: Vergeben sollt ihr."))
+# Varianten aus mehreren Woertern bleiben, wie sie waren.
+pruefe("'das Ewige Leben' und 'das ewige Leben' sind derselbe Begriff "
+       "(C056)", [True, True],
+       ["C056" in gefunden("Er schenkt das Ewige Leben."),
+        "C056" in gefunden("Er schenkt das ewige Leben.")])
+pruefe("'das Jüngste Gericht' auch (C060)", True,
+       "C060" in gefunden("Vor dem Jüngsten Gericht ist niemand sicher."))
+pruefe("eine Variante mit Ziffer: '1. Mose' (A001)", True,
+       "A001" in gefunden("Wir lesen 1. Mose 15."))
+# Die Regel gilt fuer deutschen Text. Eine andere Ausgangssprache wird
+# ueber den Stamm gesucht (finde_in), dort bleibt alles beim Alten.
+pruefe("ukrainische Quelle unveraendert", True,
+       "C038" in [e.id for e in g.finde_in("Наша громада молиться.", "uk")])
+
 print()
 if FEHLER:
     print(f"{ROT}{FEHLER} Fehler.{AUS}")

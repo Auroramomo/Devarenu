@@ -169,13 +169,25 @@ class Protokoll:
                     # Protokoll, gerade sie.
                     zeile["ziele"].append({"fehler": str(e)[:200]})
                     continue
-                zeile["ziele"].append({
+                ziel = {
                     "sprache": e.get("sprache", ""),
                     "text": e.get("text", ""),
                     "mt_s": round(float(e.get("mt") or 0), 3),
                     "tts_s": round(float(e.get("tts") or 0), 3),
                     "ton_s": round(float(e.get("dauer") or 0), 2),
-                })
+                }
+                # Was die Nachpruefung gefunden hat (0.5.5) -- nur,
+                # wenn sie etwas gefunden hat. Je Stelle: die Stelle,
+                # die Sollangabe, was vorher und nachher dastand, die
+                # Dauer des zweiten Versuchs, der Ausgang. In diesen
+                # Feldern steht nur die Angabe, kein Satz.
+                if e.get("stellen"):
+                    ziel["stellen"] = e["stellen"]
+                # Zahlen des Abschnitts, die in der Uebersetzung nicht
+                # als Ziffern stehen. Kein Urteil, nur mitgeschrieben.
+                if e.get("zahlen_fehlen"):
+                    ziel["zahlen_fehlen"] = e["zahlen_fehlen"]
+                zeile["ziele"].append(ziel)
             with open(self.datei, "a", encoding="utf-8") as f:
                 f.write(json.dumps(zeile, ensure_ascii=False) + "\n")
             self.zeilen += 1

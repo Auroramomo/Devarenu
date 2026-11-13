@@ -137,6 +137,15 @@ einmal gegen die Muster der Segmentzeilen prüft.
 | **Speicherdauer** | Solange das Journal hält (rund vier Wochen) |
 | **Schalter** | Am Pult, mit Einwilligung der sprechenden Person — dieselbe Abfrage wie beim Testprotokoll, vom Server geprüft. Vorgabe **aus**, endet beim Neustart. Solange er an ist, meldet der Systemcheck ihn, und es steht auf jedem Handy und am Pult unter *Gottesdienst* |
 
+**Ohne Einwilligung und ohne Schalter** steht im Journal aus der
+Nachprüfung der Übersetzung eine einzelne Angabe, nie ein Satz: eine
+Bibelstelle, die falsch übertragen wurde — die Stelle, die Sollangabe
+und was stattdessen dastand (seit 0.4.0 für umgerechnete Stellen, seit
+0.5.5 für jede geprüfte). Diese Zeilen liegen unter der Warnstufe und
+gehen nicht in den Fehlerbericht. Die Prüfung von 0.5.5 lässt sich mit
+`STELLENPRUEFUNG = False` in `config.py` abschalten; die Zeilen zur
+Umrechnung von 0.4.0 bleiben dann.
+
 ### 11. Meldungen über das Wartungsfenster
 
 Rückmeldung nach einem Autoupdate, Fehlerberichte, Nutzungsmeldung

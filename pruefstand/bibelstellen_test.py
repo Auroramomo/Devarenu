@@ -192,6 +192,50 @@ else:
            echt(neu) <= b.STT_TOKEN_GRENZE)
     pruefe("und behält den Kopf", True, e["kopf"][:30] in neu)
 
+titel("Stellen, wie Whisper sie schreibt (0.5.5)")
+# Am Pult wird getippt, im Gottesdienst gesprochen. Whisper schreibt
+# "zum ersten Mose 15, ab Vers 1" und "Im Johannesevangelium, Kapitel
+# 3, Vers 16" -- bis 0.5.4 war das erste keine Stelle, und beim zweiten
+# endete der Treffer vor dem Vers.
+
+
+def mit_vers(text):
+    return [(buch, k, v) for _, buch, k, v, _, _ in b.stellen_mit_versen(text)]
+
+
+pruefe("'ersten Mose 15, ab Vers 1'", [("1. Mose", 15, 1)],
+       mit_vers("Wir gehen jetzt zum ersten Mose 15, ab Vers 1."))
+pruefe("'im ersten Buch Mose 15, Vers 6'", [("1. Mose", 15, 6)],
+       mit_vers("Im ersten Buch Mose 15, Vers 6."))
+pruefe("'im 2. Buch der Könige 5,14'", [("2. Könige", 5, 14)],
+       mit_vers("Im 2. Buch der Könige 5,14."))
+pruefe("'im zweiten Korintherbrief 5, 17'", [("2. Korinther", 5, 17)],
+       mit_vers("Im zweiten Korintherbrief 5, 17."))
+pruefe("'im ersten Johannes 4, Vers 8' ist der Brief, nicht das "
+       "Evangelium", [("1. Johannes", 4, 8)],
+       mit_vers("Wir lesen im ersten Johannes 4, Vers 8."))
+pruefe("'Lukas Kapitel 15, Vers 11': der Vers gehoert dazu",
+       [("Lukas", 15, 11)], mit_vers("Lukas Kapitel 15, Vers 11."))
+pruefe("'Im Johannesevangelium, Kapitel 3, Vers 16'", [("Johannes", 3, 16)],
+       mit_vers("Im Johannesevangelium, Kapitel 3, Vers 16, steht das."))
+pruefe("'Römer 8, ab Vers 28'", [("Römer", 8, 28)],
+       mit_vers("Römer 8, ab Vers 28."))
+pruefe("der ganze Treffer ist die Stelle, samt Vers",
+       "Joel Kapitel 3, Vers 1",
+       b.stellen_mit_versen("Joel Kapitel 3, Vers 1.")[0][4])
+# Was weiter KEINE einzelne Stelle ist.
+pruefe("eine Versspanne mit 'Vers' bleibt eine Spanne", [],
+       mit_vers("Matthäus 18, Vers 21 bis 35."))
+pruefe("zwei Zahlen ohne Trennzeichen: nur das Kapitel",
+       [("Römer", 8, None)], mit_vers("Römer 8 12 Leute waren da."))
+pruefe("Zahlen in Worten: nichts", [],
+       mit_vers("Johannes drei, Vers sechzehn."))
+pruefe("'zum zweiten Mal 2 Lesungen': nichts", [],
+       mit_vers("Zum zweiten Mal 2 Lesungen."))
+# Fuer den Whisper-Prompt aendert sich nur, dass mehr erkannt wird.
+stelle("Predigt aus dem ersten Buch Mose 15", ["1. Mose 15"])
+stelle("zweiter Timotheus 3, Vers 16", ["2. Timotheus 3"])
+
 print()
 if FEHLER:
     print(f"{ROT}{FEHLER} Fehler.{AUS}")

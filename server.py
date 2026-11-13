@@ -64,6 +64,7 @@ import qr_texte
 import datenschutz
 import zustand as zustandsdatei
 from glossar import Glossar, glossarzeilen, vokalisieren
+import stellenpruefung
 import zaehlung
 
 # Die Ausgangssprache wird nicht uebersetzt: der Text kommt aus der
@@ -1187,18 +1188,37 @@ class Werk:
             z_kap, z_vers = neu
             if (z_kap, z_vers) == (kapitel, vers):
                 continue
-            # Der Buchname in der Zielsprache. Fuer einen einzelnen
-            # Psalm der Singular, nicht der Buchtitel.
-            name = zaehlung.ZITATNAME.get(nummer, {}).get(sprache)
-            if not name:
-                treffer = [e for e in self.glossar.eintraege
-                           if e.block == "A" and e.de == buch]
-                name = (treffer[0].ziel.get(sprache, "").strip()
-                        if treffer else "") or buch
+            name = self.buchname_in(nummer, buch, sprache) or buch
             aus.append((quelltext, name, z_kap, z_vers))
         return aus
 
+    def buchname_in(self, nummer, buch, sprache):
+        """Der Name eines Bibelbuchs in der Zielsprache, oder "".
+
+        Fuer einen einzelnen Psalm der Singular, nicht der Buchtitel
+        (zaehlung.ZITATNAME); sonst aus dem Glossar, Block A."""
+        name = zaehlung.ZITATNAME.get(nummer, {}).get(sprache)
+        if name:
+            return name
+        treffer = [e for e in self.glossar.eintraege
+                   if e.block == "A" and e.de == buch]
+        return treffer[0].ziel.get(sprache, "").strip() if treffer else ""
+
     def uebersetzen(self, text, sprache, kontext=None):
+        """Die Uebersetzung eines Abschnitts, nur der Text."""
+        return self.uebersetzen_mit_befund(text, sprache, kontext)[0]
+
+    def uebersetzen_mit_befund(self, text, sprache, kontext=None,
+                               neu_bis=None):
+        """(Uebersetzung, Befund).
+
+        Der Befund ist, was die Nachpruefung gefunden hat, fuer das
+        Testprotokoll: "stellen" (stellen_nachpruefen) und
+        "zahlen_fehlen" (stellenpruefung.zahlen_die_fehlen). Beides
+        leer heisst: nichts gefunden -- der Normalfall.
+
+        neu_bis: bis zu diesem Zeitpunkt (time.perf_counter) darf die
+        Stellenpruefung noch einmal neu uebersetzen. None: immer."""
         treffer = self.glossar.finde_in(text, self.quelle)
         gtext = glossarzeilen(treffer, sprache, quelle=self.quelle)
         von = config.SPRACHNAMEN.get(self.quelle, self.quelle)
@@ -1314,7 +1334,113 @@ class Werk:
             for q in offen:
                 print(f"        Zaehlung {sprache}: {q} blieb, wie es war "
                       f"-- das Modell hat umformuliert.")
-        return t
+        befund = {"stellen": [], "zahlen_fehlen": []}
+        t, befund["stellen"] = self.stellen_nachpruefen(
+            text, sprache, system, t, stellen_um, trenner or ",",
+            neu_bis=neu_bis, schon_neu=bool(fehl), glossartreffer=treffer)
+        if getattr(config, "ZAHLEN_MITSCHREIBEN", False):
+            befund["zahlen_fehlen"] = stellenpruefung.zahlen_die_fehlen(
+                text, t)
+        return t, befund
+
+    def stellen_nachpruefen(self, text, sprache, system, erste,
+                            stellen_um, trenner, neu_bis=None,
+                            schon_neu=False, glossartreffer=()):
+        """Stehen Kapitel und Vers jeder Bibelstelle in der Uebersetzung?
+        (0.5.5) Zurueck: (Uebersetzung, Funde).
+
+        Wenn nicht: EINMAL neu uebersetzen, mit einem Hinweis, der die
+        Sollangabe nennt. Besteht die zweite Uebersetzung die Pruefung,
+        gilt sie. Besteht sie sie nicht, BLEIBT DIE ERSTE -- eine
+        zweite, die auch nicht stimmt, ist nicht besser als die erste,
+        und zwischen zwei falschen soll nicht der Zufall entscheiden.
+        Ersetzt wird nie: ein eingesetztes "2:28" kann in einem Satz
+        landen, der von etwas anderem handelt.
+
+        Nicht neu uebersetzt wird,
+          * wenn der Abschnitt schon zu alt ist (neu_bis, siehe
+            config.STELLEN_NEU_BIS_S) -- wer hinterherhaengt, soll nicht
+            noch eine halbe Sekunde verlieren;
+          * wenn dieser Abschnitt schon einmal neu uebersetzt wurde
+            (bekannte Fehlform): hoechstens ein zweiter Aufruf je
+            Abschnitt und Sprache.
+        Der Fund wird dann nur mitgeschrieben.
+
+        Jeder Fund geht ins Journal und, wenn es laeuft, ins
+        Testprotokoll: die Stelle, die Sollangabe, was vorher und
+        nachher dastand, die Dauer. Vom Satz steht dort nichts --
+        angabe_im_text() schneidet die Angabe heraus."""
+        if not (getattr(config, "STELLENPRUEFUNG", False)
+                and sprache in getattr(config, "STELLENPRUEFUNG_SPRACHEN", ())
+                and self.quelle == "de"):
+            return erste, []
+        soll = stellenpruefung.sollangaben(
+            text, stellen_um, lambda nr, buch: self.buchname_in(
+                nr, buch, sprache))
+        fehlen = stellenpruefung.fehlende_angaben(soll, erste) if soll else []
+        if not fehlen:
+            return erste, []
+
+        t, zweite, dauer = erste, None, 0.0
+        if schon_neu:
+            ausgang = "nicht_neu_schon_einmal"
+        elif neu_bis is not None and time.perf_counter() > neu_bis:
+            ausgang = "nicht_neu_rueckstand"
+        else:
+            beginn = time.perf_counter()
+            try:
+                zweite = self._modell_fragen(
+                    system + stellenpruefung.hinweis_bauen(fehlen, trenner),
+                    text)
+            except Exception as e:
+                # Der erste Aufruf hat geantwortet, der zweite nicht:
+                # dann bleibt, was da ist.
+                print(f"        Stelle {sprache}: zweiter Versuch "
+                      f"gescheitert ({str(e)[:60]})")
+            dauer = time.perf_counter() - beginn
+            if (zweite and not stellenpruefung.fehlende_angaben(soll, zweite)
+                    and not fehlformen_finden(glossartreffer, zweite,
+                                              sprache)):
+                t, ausgang = zweite, "behoben"
+            else:
+                ausgang = "blieb"
+
+        funde = []
+        for s in fehlen:
+            fund = {
+                "stelle": s["stelle"],
+                "soll": stellenpruefung.soll_schreiben(s, trenner),
+                "vorher": stellenpruefung.angabe_im_text(erste, s),
+                "nachher": (stellenpruefung.angabe_im_text(zweite, s)
+                            if zweite else ""),
+                "dauer_s": round(dauer, 3),
+                "ausgang": ausgang,
+            }
+            funde.append(fund)
+            zeile = (f"Stelle {sprache}: {fund['stelle']} soll "
+                     f"{fund['soll']}, stand als {fund['vorher']}")
+            # KEINE Warnung (warnung(), Stufe 4), auch wenn die Stelle
+            # falsch hinausgeht. Der Fehlerbericht sammelt das Journal
+            # ab Warnstufe und geht aus dem Haus; welche Bibelstelle in
+            # einer Predigt vorkam, gehoert dort nicht hinein. Auf
+            # Stufe 6 bleibt die Zeile auf diesem Rechner -- wie die
+            # Zeilen zur Zaehlung darueber.
+            if ausgang == "behoben":
+                print(f"        {zeile} -- neu uebersetzt in "
+                      f"{dauer:.2f}s: {fund['nachher']}")
+            elif ausgang == "blieb":
+                print(f"        {zeile} -- auch der zweite Versuch stimmt "
+                      f"nicht ({fund['nachher'] or 'keine Antwort'}). "
+                      f"Gesendet wie zuerst.")
+            elif ausgang == "nicht_neu_rueckstand":
+                print(f"        {zeile} -- nicht neu uebersetzt, der "
+                      f"Abschnitt haengt schon hinterher. Gesendet wie "
+                      f"sie ist.")
+            else:
+                print(f"        {zeile} -- nicht neu uebersetzt, dieser "
+                      f"Abschnitt wurde schon einmal neu uebersetzt. "
+                      f"Gesendet wie sie ist.")
+        return t, funde
 
     def _modell_fragen(self, system, text):
         """Ein Aufruf des Uebersetzungsmodells, die Antwort bereinigt.
@@ -1521,10 +1647,15 @@ class Werk:
             # Eine misslungene Anpassung darf die Ausgabe nicht verhindern.
             pass
 
-    def eine_sprache(self, text, sprache, nummer, kontext=None, rohton=None):
+    def eine_sprache(self, text, sprache, nummer, kontext=None, rohton=None,
+                     neu_bis=None):
         t0 = time.perf_counter()
-        ziel = (text if sprache == self.quelle
-                else self.uebersetzen(text, sprache, kontext))
+        befund = {}
+        if sprache == self.quelle:
+            ziel = text
+        else:
+            ziel, befund = self.uebersetzen_mit_befund(text, sprache,
+                                                       kontext, neu_bis)
         t1 = time.perf_counter()
 
         if sprache == self.quelle and rohton is not None:
@@ -1546,7 +1677,11 @@ class Werk:
         return {"sprache": sprache, "text": ziel, "datei": datei,
                 "dauer": dauer, "mt": t1 - t0, "tts": t2 - t1,
                 "llm_start": t0, "llm_ende": t1,
-                "piper_start": t1, "piper_ende": t2}
+                "piper_start": t1, "piper_ende": t2,
+                # Was die Nachpruefung gefunden hat (0.5.5), fuer das
+                # Testprotokoll. Leer ist der Normalfall.
+                "stellen": befund.get("stellen", []),
+                "zahlen_fehlen": befund.get("zahlen_fehlen", [])}
 
 
 # ================================================================
@@ -2042,9 +2177,15 @@ class Lauf:
             kontext = self.werk.letzter_satz
         else:
             kontext = None
+        # Bis wann eine falsch angekommene Bibelstelle noch einmal neu
+        # uebersetzt werden darf: gerechnet ab dem Augenblick, in dem
+        # der Abschnitt aus dem Mikrofon kam. Siehe
+        # config.STELLEN_NEU_BIS_S.
+        neu_bis = audio_ende + getattr(config, "STELLEN_NEU_BIS_S", 4.0)
         auftraege = [eis.run_in_executor(self.pool, self.werk.eine_sprache,
                                          text, sp, nummer, kontext,
-                                         audio if sp == self.quelle else None)
+                                         audio if sp == self.quelle else None,
+                                         neu_bis)
                      for sp in self.sprachen]
         ergebnisse = await asyncio.gather(*auftraege, return_exceptions=True)
 

@@ -99,6 +99,16 @@ pruefe("Joel 3,1 -> en Joel 2:28", [("Joel 3,1", "Joel", 2, 28)],
        um("Joel 3,1", "en"))
 pruefe("Maleachi 3,23 -> en Malachi 4:5",
        [("Maleachi 3,23", "Malachi", 4, 5)], um("Maleachi 3,23", "en"))
+# Gesprochen, wie Whisper es schreibt (0.5.5). Bis 0.5.4 endete der
+# Treffer vor ", Vers 1": die Stelle galt als "Joel 3" ohne Vers, die
+# Vorgabe hiess "Joel 2", und mit dem stehengebliebenen Vers stand da
+# Joel 2, Vers 1 -- eine Angabe, die es in keiner Zaehlung so gibt.
+pruefe("Joel Kapitel 3, Vers 1 -> en Joel 2:28",
+       [("Joel Kapitel 3, Vers 1", "Joel", 2, 28)],
+       um("Joel Kapitel 3, Vers 1", "en"))
+pruefe("Maleachi 3, ab Vers 23 -> ru Малахия 4,5",
+       [(4, 5)], [(k, v) for _q, _n, k, v in
+                  um("Maleachi 3, ab Vers 23", "ru")])
 pruefe("Psalm 51,12 -> en Psalm 51:10",
        [("Psalm 51,12", "Psalm", 51, 10)], um("Psalm 51,12", "en"))
 pruefe("Psalm 23 -> ru Псалом 22",

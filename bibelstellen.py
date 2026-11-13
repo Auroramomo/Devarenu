@@ -142,6 +142,34 @@ _LANGFORMEN = {
 }
 
 
+# Gesprochene Buchnummern (0.5.5). Am Pult wird "1. Mose" getippt;
+# Whisper schreibt, was der Prediger sagt: "zum ersten Mose 15", "im
+# zweiten Korintherbrief", "im ersten Buch Mose". Bis 0.5.4 war das
+# keine Stelle -- gemessen am Predigtausschnitt vom September, wo
+# dieselbe Stelle einmal als "1. Mose 15" und einmal als "ersten Mose
+# 15" ankam, je nachdem, wie Whisper sie hoerte.
+_ORDNUNGSWORT = {"1": "erste", "2": "zweite", "3": "dritte",
+                 "4": "vierte", "5": "fünfte"}
+_BRIEFE = ("Korinther", "Thessalonicher", "Timotheus", "Petrus", "Johannes")
+for _buch in BUECHER:
+    _m = re.match(r"^([1-5])\. (.+)$", _buch)
+    if not _m:
+        continue
+    _nr, _rest = _m.groups()
+    _liste = _LANGFORMEN.setdefault(_buch, [])
+    # "Buch der Könige", "Buch der Chronik" -- aber "Buch Mose".
+    _buchtitel = [f"Buch {_rest}"]
+    if _rest in ("Könige", "Chronik"):
+        _buchtitel.append(f"Buch der {_rest}")
+    _liste += [f"{_nr}. {t}" for t in _buchtitel]
+    for _endung in ("", "r", "n", "s", "m"):
+        _wort = _ORDNUNGSWORT[_nr] + _endung
+        _liste.append(f"{_wort} {_rest}")
+        _liste += [f"{_wort} {t}" for t in _buchtitel]
+        if _rest in _BRIEFE:
+            _liste.append(f"{_wort} {_rest}brief")
+
+
 def _ohne_umlaut(wort):
     """Roemer fuer Römer, Matthaeus fuer Matthäus.
 
@@ -237,12 +265,26 @@ _ALTERNATIVEN = "|".join(
 
 # "Kapitel" und "Vers" ausgeschrieben: wer am Pult diktiert bekommt
 # ("Johannes Kapitel 3 Vers 16"), tippt es auch so. Beides optional.
+#
+# Seit 0.5.5 auch so, wie Whisper eine gesprochene Stelle schreibt:
+# mit Komma vor "Kapitel" und vor "Vers" ("Im Johannesevangelium,
+# Kapitel 3, Vers 16"), und mit "ab" ("1. Mose 15, ab Vers 1"). Bis
+# 0.5.4 endete der Treffer in beiden Faellen vor dem Vers. Die Stelle
+# galt dann als "Kapitel ohne Vers", und fuer die Umrechnung der
+# Zaehlung ist das eine andere Angabe: aus "Joel Kapitel 3, Vers 1"
+# wurde englisch die Vorgabe "Joel 2" -- und mit dem stehengebliebenen
+# Vers "Joel 2, verse 1" statt Joel 2:28.
+#
+# Ein Trennzeichen bleibt Pflicht: ein Komma, ein Doppelpunkt oder das
+# Wort "Vers". Zwei Zahlen hintereinander sind keine Stelle.
+_VERSWORT = r"(?:ab\s+)?(?:(?:dem|den)\s+)?vers(?:en|e)?"
 _MUSTER = re.compile(
     r"\b(" + _ALTERNATIVEN + r")"                                # 1 Buch
-    r"\s*(?:kapitel\s*)?"                                       # "Kapitel"
+    r"(?:\s*,?\s*kapitel\s*|\s*)"                               # "Kapitel"
     r"(\d{1,3})"                                                # 2 Kapitel
     r"(?:\s*(?:bis|[-–])\s*(\d{1,3}))?"                         # 3 bis Kapitel
-    r"(\s*(?:[,:]|\s+vers)\s*\d{1,3}"                          # 4 Verse
+    r"((?:\s*[,:]\s*(?:" + _VERSWORT + r"\s*|ab\s+)?"           # 4 Verse
+    r"|\s+" + _VERSWORT + r"\s*)\d{1,3}"
     r"(?:\s*(?:[-–]|\s*bis)\s*\d{1,3})?)?",
     re.IGNORECASE)
 

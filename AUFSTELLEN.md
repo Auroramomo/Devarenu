@@ -585,6 +585,29 @@ jq -r '"\(.nummer)  \(.text)"' ergebnisse/pruefprotokolle/pruefprotokoll_*.jsonl
 jq -r '.ziele[] | "\(.sprache)  \(.mt_s)s  \(.text)"' ergebnisse/pruefprotokolle/pruefprotokoll_*.jsonl
 ```
 
+**Seit 0.5.5 stehen dort auch die Funde der Nachprüfung**, je
+Zielsprache und nur, wenn es einen gab:
+
+- `stellen` — eine Bibelstelle kam falsch an. Je Fund `stelle` (wie
+  gesagt), `soll` (was dastehen muss), `vorher` und `nachher` (was
+  dastand, nur die Angabe), `dauer_s` (der zweite Aufruf) und
+  `ausgang`: `behoben`, `blieb` (auch der zweite Versuch stimmte nicht,
+  gesendet wurde der erste), `nicht_neu_rueckstand` (der Abschnitt war
+  älter als `config.STELLEN_NEU_BIS_S`) oder `nicht_neu_schon_einmal`.
+- `zahlen_fehlen` — Zahlen des Abschnitts, die in der Übersetzung nicht
+  als Ziffern stehen. Kein Urteil: „12“ wird zu Recht „twelve“.
+
+```fish
+jq -c '.ziele[] | select(.stellen) | {sprache, stellen}' ergebnisse/pruefprotokolle/pruefprotokoll_*.jsonl
+```
+
+Dieselben Funde stehen ohne Testprotokoll im Journal, eine Zeile je
+Fund, mit der Angabe und ohne den Satz:
+
+```fish
+journalctl -u devarenu --since today | grep 'Stelle '
+```
+
 ## Wenn jemand in einer anderen Sprache spricht
 
 Steht die Ausgangssprache auf Deutsch und es spricht jemand Englisch,

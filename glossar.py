@@ -14,6 +14,24 @@ Matching-Regeln, die hier wichtig sind:
 3. Ueberlappungsschutz. Ein Textabschnitt wird nur einmal belegt, damit
    ein bereits von "Heiliger Geist" belegter Bereich nicht nochmal von
    "Geist" beansprucht wird.
+4. Der Anfangsbuchstabe zaehlt (0.5.5), bei Varianten aus EINEM Wort.
+   Deutsch schreibt Hauptwoerter gross, und Whisper tut es auch. Bis
+   0.5.4 wurde ohne Ruecksicht darauf gesucht: "ich glaube, das kann
+   ..." traf Glaube (C003), "nach der Weise Melchisedeks" traf ueber
+   die Variante "weise" Weisheit (C154) -- und das Sprachmodell bekam
+   "Verbindliche Terminologie: Glaube = вера" zu einem Satz, in dem
+   "glaube" "meine" heisst. In einem Predigtausschnitt waren das ein
+   Viertel bis ein Drittel der Treffer auf harte Begriffe.
+
+     Variante gross (Glaube)  trifft nur ein grossgeschriebenes Wort.
+     Variante klein (weise)   trifft ein kleingeschriebenes -- und ein
+                              grossgeschriebenes nur am Satzanfang
+                              ("Weise handelt, wer ..."), denn dort
+                              steht jedes Wort gross.
+
+   Varianten aus mehreren Woertern bleiben, wie sie waren: "das Ewige
+   Leben" und "das ewige Leben" sind derselbe Begriff, und verwechseln
+   laesst sich daran nichts.
 """
 
 import csv
@@ -24,6 +42,33 @@ from dataclasses import dataclass, field
 # duerfen. Bewusst geschlossen und nicht \w*, siehe Modulkommentar.
 # Laengste zuerst, damit die Alternation gierig genug greift.
 FLEXION = r"(?:ern|en|es|er|em|e|n|s)?"
+
+
+# Nach diesen Zeichen beginnt ein Satz -- oder eine woertliche Rede,
+# und auch die beginnt gross.
+_SATZSCHLUSS = ".!?…:"
+_ANFUEHRUNG = "\"'„“”»«‚‘’"
+
+
+def steht_am_satzanfang(text, stelle):
+    """Beginnt an dieser Stelle ein Satz? Am Textanfang, oder wenn davor
+    -- ueber Leerzeichen und Anfuehrungszeichen hinweg -- ein
+    Satzschlusszeichen steht."""
+    davor = text[:stelle].rstrip().rstrip(_ANFUEHRUNG).rstrip()
+    return not davor or davor[-1] in _SATZSCHLUSS
+
+
+def anfangsbuchstabe_passt(variante, text, stelle):
+    """Regel 4 aus dem Modulkopf: darf diese Variante an dieser Stelle
+    treffen, nach Gross- und Kleinschreibung des ersten Buchstabens?"""
+    if len(variante.split()) != 1:
+        return True
+    soll, ist = variante[:1], text[stelle:stelle + 1]
+    if not soll.isalpha() or not ist.isalpha():
+        return True                     # "1. Mose", "144.000"
+    if soll.isupper():
+        return ist.isupper()
+    return ist.islower() or steht_am_satzanfang(text, stelle)
 
 
 def stamm(wort):
@@ -141,7 +186,7 @@ class Glossar:
                 muster.append((len(v),
                                re.compile(r"\b" + re.escape(v) + FLEXION + r"\b",
                                           re.IGNORECASE),
-                               e))
+                               e, v))
         muster.sort(key=lambda x: -x[0])   # laengste Variante zuerst
         g._muster = muster
         return g
@@ -191,13 +236,15 @@ class Glossar:
         in der Reihenfolge ihres ersten Auftretens im Text."""
         belegt = []
         treffer = {}
-        for _, pat, e in self._muster:
+        for _, pat, e, variante in self._muster:
             if e.id in treffer:
                 continue
             if nur_hart and e.typ != "hart":
                 continue
             for m in pat.finditer(text):
                 if any(not (m.end() <= a or m.start() >= b) for a, b in belegt):
+                    continue
+                if not anfangsbuchstabe_passt(variante, text, m.start()):
                     continue
                 belegt.append((m.start(), m.end()))
                 treffer[e.id] = (m.start(), e)

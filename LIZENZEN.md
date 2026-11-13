@@ -609,6 +609,7 @@ Was bleibt, sind **Fakten über den Text**, nicht der Text:
 | Datei | Inhalt | Größe |
 |---|---|---|
 | `zaehlung.json` | Kapitel, Vers, Versatz | unter 5 kB |
+| `pruefstand/verszahlen.json` (seit 0.5.5) | Verse je Kapitel für Psalmen, Joel und Maleachi aus sechs Übersetzungen — Schlachter 1951, King James, Synodal 1876, Ohienko 1962 (bolls.life), Reina Valera 1909, Almeida Atualizada; Herkunft und Abrufdatum stehen in der Datei | unter 5 kB |
 | `namen_block_b.csv` | Name, Häufigkeit, Streuung, Kapitelliste | 2538 Zeilen |
 
 Wie viele Verse ein Kapitel hat und welcher Eigenname in welchem

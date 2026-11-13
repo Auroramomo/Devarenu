@@ -4,7 +4,7 @@ Was sich für Gemeinde und Pult geändert hat. Ausführlich:
 `AENDERUNGEN.md`. Hier stehen nur die letzten Fassungen — ältere
 fallen heraus, damit dies ein Blatt bleibt.
 
-**0.5.5 — in Arbeit**
+**0.5.5 — 13.11.2026**
 
 - **Die Durchsicht prüft das Saalnetz wieder** (Adressvergabe, Namen,
   Internetprüfung der Handys). Seit langem übersprang sie das still.
@@ -13,6 +13,9 @@ fallen heraus, damit dies ein Blatt bleibt.
 - **Auf dem Handy rückt der Text wieder von selbst nach**, und der
   neueste Abschnitt steht ganz über der Leiste. Wer zum Nachlesen
   hochschiebt, bekommt einen Knopf ↓ zurück zum Neuesten.
+- **Bibelstellen werden nachgeprüft.** Kommt eine Angabe falsch an,
+  wird der Abschnitt einmal neu übersetzt. Persisch: ohne Umrechnung.
+- „Ich glaube“ gilt nicht mehr als der Begriff *Glaube*.
 
 **0.5.4 — 06.11.2026**
 

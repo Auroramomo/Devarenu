@@ -376,6 +376,57 @@ FEHLFORMEN = {
     ],
 }
 
+# ------------------------------------------- Bibelstellen nachpruefen (0.5.5)
+#
+# Nach jeder Uebersetzung wird nachgesehen, ob Kapitel und Vers jeder
+# Bibelstelle des Abschnitts darin stehen -- bei Stellen, die in der
+# Zielsprache anders zaehlen, die umgerechnete Angabe. Wenn nicht, wird
+# der Abschnitt EINMAL neu uebersetzt, mit einem Hinweis. Stimmt auch
+# die zweite Uebersetzung nicht, geht die erste hinaus. Ersetzt wird
+# nie. Begruendung und Messung in stellenpruefung.py und in
+# AENDERUNGEN.md unter 0.5.5.
+#
+# AUSSCHALTEN: STELLENPRUEFUNG = False. Dann wird weder geprueft noch
+# neu uebersetzt noch mitgeschrieben; alles andere bleibt, wie es ist.
+STELLENPRUEFUNG = True
+
+# NUR fuer die hier genannten Zielsprachen -- die sechs, an denen die
+# Regel gemessen ist (12.11.2026, 486 Stellen je Sprache gegen die
+# gespeicherten Uebersetzungen: jeder Fund echt, kein falscher).
+#
+#   en, ru, uk, es, pt   mit Umrechnung in die Zaehlung der Zielbibel,
+#                        wo zaehlung.json eine nennt (KJV, Synodal,
+#                        Ohienko, Reina-Valera, Almeida)
+#   fa                   OHNE Umrechnung: Kapitel und Vers muessen so
+#                        ankommen, wie sie gesagt wurden. Welche
+#                        Zaehlung persische Bibeln bei Joel und Maleachi
+#                        haben, ist nicht belegt.
+STELLENPRUEFUNG_SPRACHEN = {"en", "ru", "uk", "es", "pt", "fa"}
+
+# Wie alt ein Abschnitt hoechstens sein darf, damit er noch einmal neu
+# uebersetzt wird -- in Sekunden, gerechnet ab dem Ende der Aufnahme.
+# Aelter heisst: die Kette haengt hinterher, und dann wird der Fund nur
+# mitgeschrieben.
+#
+# 4 Sekunden, weil: im Betrieb ist ein Abschnitt nach 1,1 bis 1,4 s
+# ausgeliefert (Median), in 95 von 100 Faellen nach 2,1 s, im
+# schlechtesten gemessenen nach 2,3 s (FAHRPLAN-1.0.md, Anhang). Der
+# zweite Aufruf kostet gut eine halbe Sekunde (0,52 bis 0,56 s je
+# Sprache). Mit 4 s wird im gewoehnlichen Betrieb IMMER neu uebersetzt
+# -- auch der langsamste gewoehnliche Abschnitt hat noch anderthalb
+# Sekunden Luft --, und sobald sich etwas staut, nie: ein Abschnitt,
+# der vier Sekunden nach seinem Ende noch nicht uebersetzt ist, wartet
+# schon hinter einem anderen. Die Hoererseite verwirft Ton erst bei
+# sechs wartenden Haeppchen; so weit soll es wegen einer Stellenangabe
+# nicht kommen.
+STELLEN_NEU_BIS_S = 4.0
+
+# Zahlen, die im Abschnitt als Ziffern stehen und in der Uebersetzung
+# nicht, ins Testprotokoll schreiben. NUR mitschreiben, keine Wirkung
+# auf die Ausgabe: "12 Koerbe" wird zu Recht "twelve baskets". Siehe
+# stellenpruefung.zahlen_die_fehlen.
+ZAHLEN_MITSCHREIBEN = True
+
 # ----------------------------------------------------------------- Anrede
 #
 # Spanisch und Portugiesisch muessen bei jedem "ihr" und jedem "du"

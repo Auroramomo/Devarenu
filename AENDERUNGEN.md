@@ -145,6 +145,202 @@ Abschnitt höher als der Bildschirm. Gegen die `client.html` von 0.5.4:
 seinem Nachschwingen, die ein- und ausfahrende Adressleiste, der echte
 untere Rand eines Handys, Safari.
 
+### Bibelstellen werden nachgeprüft
+
+*13.11.2026. Anlass: eine Messung, keine Meldung aus dem Saal.*
+
+**Eine falsche Stellenangabe bemerkt kein Zuhörer, bis er sie
+aufschlägt.** Gemessen am 12.11.2026 mit gemma4 12b über
+`Werk.uebersetzen`, wie im Betrieb: 79 Stellen aus allen 66 Büchern, in
+erfundenen Sätzen, nach en, ru, fa, es, pt und uk, dreimal. Je Lauf
+waren 6 bis 7 von 474 Angaben falsch, in allen drei Läufen dieselben:
+
+| | was ankam |
+|---|---|
+| fa, uk | „Maleachi 1,10“ als 1:1 |
+| en | „Joel 3,1“ als „Joel 2:1“ — das Kapitel umgerechnet, der Vers nicht; diese Angabe gibt es in keiner Zählung |
+| ru | „Joel 3,1“ und „Maleachi 3,23“ in der deutschen Zählung |
+| es (in zwei Läufen auch pt) | „Maleachi 3,23“ in der deutschen Zählung |
+| ru | „1. Könige“ als „1-й Царств“ — das ist 1. Samuel; das Glossar gibt „3-я Царств“ vor |
+
+Das Nachtragen von 0.4.0 (`zaehlung.nachtragen`) fing davon nur auf,
+wo das Buch in der Zielsprache heißt wie im Deutschen („Joel“ spanisch
+und portugiesisch): es sucht die deutsche Angabe wörtlich in der
+Übersetzung. Für Russisch und Ukrainisch und für „Maleachi“ →
+„Malaquías“ kann es nie greifen.
+
+**Jetzt wird nachgesehen** (`stellenpruefung.py`,
+`Werk.stellen_nachpruefen`): Stehen Kapitel und Vers jeder Stelle des
+Abschnitts als Zahl in der Übersetzung — bei Stellen, die in der
+Zielbibel anders zählen, die umgerechnete Angabe; dazu die Ziffer im
+Buchnamen, wo das Buch in der Zielsprache eine **andere** Nummer trägt
+(1. Könige ist russisch „3-я Царств“)? An den gespeicherten
+Übersetzungen der Messung: 486 Stellen je Sprache, 7 Funde, jeder
+echt, kein falscher.
+
+- **Bei einem Fund wird der Abschnitt einmal neu übersetzt**, mit
+  einem Hinweis, der die Sollangabe nennt — der Weg der Fehlformen von
+  0.5.0. In der Messung: 7 Funde, je dreimal, 21 von 21 behoben.
+- **Stimmt die zweite Übersetzung, gilt sie. Stimmt sie nicht, bleibt
+  die erste.** Ersetzt wird nie: ein eingesetztes „2:28“ kann in einem
+  Satz landen, der von etwas anderem handelt.
+- **Kein zweiter Versuch bei Rückstand.** Ist der Abschnitt älter als
+  4 Sekunden (`config.STELLEN_NEU_BIS_S`, gerechnet ab dem Ende seiner
+  Aufnahme), wird der Fund nur mitgeschrieben. Gewöhnlich ist ein
+  Abschnitt nach 1,1 bis 1,4 s ausgeliefert, in 95 von 100 Fällen nach
+  2,1 s; der zweite Aufruf kostet gut eine halbe Sekunde. Mit 4 s wird
+  im gewöhnlichen Betrieb immer neu übersetzt und bei einem Stau nie.
+  Der zweite Aufruf hält den Abschnitt in **allen** Sprachen so lange
+  auf — sie gehen gemeinsam hinaus.
+- **Höchstens ein zweiter Aufruf je Abschnitt und Sprache.** Hat die
+  Fehlformen-Kontrolle schon neu übersetzt, wird der Fund nur
+  mitgeschrieben.
+- **Jeder Fund wird mitgeschrieben:** die Stelle, die Sollangabe, was
+  vorher und nachher dastand, die Dauer, der Ausgang. Im
+  Testprotokoll, wenn es läuft (Feld `stellen` beim Ziel), und im
+  Journal — dort **nicht als Warnung**, damit die Angabe nicht mit dem
+  Fehlerbericht aus dem Haus geht. Vom Satz steht in beiden nichts;
+  herausgeschnitten wird der Buchname bis zur letzten Ziffer danach.
+- **Abschalten:** `STELLENPRUEFUNG = False` in `config.py`.
+- **Sprachen** (`config.STELLENPRUEFUNG_SPRACHEN`): en, ru, uk, es, pt
+  mit Umrechnung; **fa ohne** — dort müssen Kapitel und Vers ankommen,
+  wie sie gesagt wurden. Alle anderen werden nicht geprüft; an ihnen
+  ist nichts gemessen.
+
+**Was die Prüfung nicht sieht:** Zahlen in Worten („Johannes drei, Vers
+sechzehn“ ist keine Stelle, und „verse sixteen“ in der Übersetzung gilt
+als fehlend); halbe Angaben ohne Buch („in Vers 5“); Spannen;
+Vertauschtes — geprüft wird, *dass* die Zahlen dastehen; einen falsch
+geschriebenen Buchnamen ohne Ziffer; und was Whisper schon falsch
+gehört hat.
+
+**Probe mit dem echten Modell, 13.11.2026** (gemma4 12b, llama-server,
+`Werk.uebersetzen_mit_befund` wie im Betrieb): 26 erfundene Sätze,
+gesprochene und knappe Stellen, in sechs Sprachen, je dreimal — vier
+Durchgänge, weil Regel und Hinweis dabei zweimal nachgebessert wurden.
+Der Endstand:
+
+| | je Lauf (156 Übersetzungen) |
+|---|---|
+| Abschnitte mit Fund | 31 bis 32 |
+| davon behoben | 30 bis 31 |
+| davon geblieben (gesendet wie zuerst) | 1 |
+| Dauer mit zweitem Aufruf | 0,69 s statt 0,36 s; der zweite allein 0,33 s, längster 0,55 s |
+
+- **Gesprochene Stellen, die umzurechnen sind, kommen im ersten
+  Versuch nie umgerechnet an.** „Joel Kapitel 3, Vers 1“ blieb in allen
+  fünf Sprachen 3:1, „Maleachi Kapitel 3, Vers 23“ ebenso 3:23; „Psalm
+  51, Vers 12“ wurde portugiesisch 51:1. Der Hinweis in der ersten
+  Anfrage (seit 0.4.0) wirkt nur bei knappen Angaben. Mit dem zweiten
+  Versuch stimmen sie — bis auf eine.
+- **Was bleibt:** Russisch macht aus „Maleachi Kapitel 3, Vers 23“ auch
+  beim zweiten Versuch „4:23“ (das Kapitel neu, den Vers alt). Dann
+  geht die erste Übersetzung hinaus, in der deutschen Zählung, und der
+  Fall steht im Journal.
+- **Verändert der Hinweis den übrigen Satz?** Bei 31 von 48
+  verschiedenen Funden steht außerhalb der Stellenangabe Wort für Wort
+  dasselbe. Bei den übrigen 17 ein anderes Wort oder eine andere
+  Stellung („then“ → „after that“, „cántico“ → „canto“, „In Malachi …
+  there is“ → „There is … in Malachi“), nichts, was den Sinn ändert.
+  Zum Vergleich: ganz ohne Hinweis unterscheiden sich zwei Läufe
+  desselben Satzes in rund einem Fünftel der Fälle (124 von 156
+  wortgleich). Einmal war die zweite Übersetzung deutlich besser als
+  die erste — der persische Satz mit „Maleachi 1,10“ war im ersten
+  Versuch verstümmelt.
+- **Zwei Dinge, die die Probe geändert hat.** Die Ziffer im Buchnamen
+  war zuerst überall Pflicht; damit schlug die Regel rund zehnmal je
+  Lauf an, wo nichts falsch war („Во втором послании к Коринфянам“),
+  und der zweite Versuch schrieb „В 2-е Коринфянам“ — schlechter als
+  vorher. Jetzt gilt sie nur, wo das Buch anders zählt. Und drei
+  Versuche, den Hinweis zu schärfen, haben nichts verbessert oder etwas
+  verschlechtert; sie stehen in `stellenpruefung.hinweis_bauen`, damit
+  sie niemand ein zweites Mal macht.
+
+**In der Probe aufgefallen, nicht behoben:** Besteht ein Abschnitt nur
+aus einer Stellenangabe, schreibt das Modell manchmal den Bibeltext
+dazu, den niemand gesagt hat — „Römer 8, ab Vers 28.“ wurde spanisch
+in jedem Lauf zu „Romanos 8:28 Sabemos que en todas las cosas …“, bis
+zu 479 Zeichen, einmal auch portugiesisch. Die Stellenprüfung sieht
+das nicht (die Zahlen stimmen). Und Persisch schreibt Buchnamen ohne
+Ziffer manchmal falsch („مرده‌ای‌های“ für Römer). Beides ist älter als
+diese Fassung und gehört in den Testmonat.
+
+**Stellen, wie Whisper sie schreibt** (`bibelstellen.py`). Am Pult wird
+„1. Mose 15“ getippt, im Gottesdienst gesprochen. Erkannt werden jetzt
+auch „zum ersten Mose 15“, „im ersten Buch Mose“, „im zweiten
+Korintherbrief“, „im 2. Buch der Könige“, „Im Johannesevangelium,
+Kapitel 3, Vers 16“ (mit Kommas) und „1. Mose 15, ab Vers 1“. **Damit
+fällt ein Fehler weg, der bis 0.5.4 bestand:** „Joel Kapitel 3, Vers 1“
+endete als Treffer vor dem Vers, galt als „Joel 3“, die Vorgabe an das
+Modell hieß englisch „Joel 2“ — und mit dem stehengebliebenen Vers
+stand da „Joel 2, verse 1“ statt Joel 2:28. Der Whisper-Prompt aus dem
+Thema am Pult erkennt dieselben Formen.
+
+**Wofür die Umrechnung gilt**, je Sprache nachgezählt
+(`pruefstand/stellen_quellen_test.py`, neu): jede der 2655 Sollangaben
+für Psalmen, Joel und Maleachi, Vers für Vers, gegen die Verszahlen
+einer genannten Ausgabe — King James (en), Synodalübersetzung 1876
+(ru), Ohienko 1962 (uk), Reina Valera 1909 (es), Almeida Atualizada
+(pt). Die Zahlen liegen in `pruefstand/verszahlen.json`, mit Herkunft
+und Abrufdatum, ohne Bibeltext. **Für Spanisch und Portugiesisch war
+„folgt der englischen Zählung“ bis hierher eine Behauptung**
+(`zaehlung.py`); sie stimmt für diese beiden Ausgaben, Kapitel für
+Kapitel. Nicht gezählt sind die Ausgaben, die Zuhörer eher haben —
+Reina-Valera 1960, neuere Almeida —, und die Schlachter 2000 gegen die
+1951.
+
+**Offen, für den Testmonat: Persisch.** Welche Zählung persische
+Bibeln bei Joel, Maleachi und den Psalmen haben, ist nicht belegt.
+Darum wird dort nichts umgerechnet. Zu klären mit einem Zuhörer und
+seiner Bibel: Wie viele Kapitel haben Joel und Maleachi, und ist
+Psalm 51,1 die Überschrift?
+
+### Das Glossar achtet auf den Anfangsbuchstaben
+
+**„Ich glaube, das kann …“ galt als der Begriff Glaube**, „nach der
+Weise Melchisedeks“ als Weisheit — gesucht wurde ohne Rücksicht auf
+Groß- und Kleinschreibung. Das Sprachmodell bekam dazu „Verbindliche
+Terminologie: Glaube = вера“ für einen Satz, in dem „glaube“ „meine“
+heißt. In einem Predigtausschnitt war das ein Viertel bis ein Drittel
+der Treffer auf harte Begriffe.
+
+Jetzt zählt bei Suchvarianten aus **einem** Wort der Anfangsbuchstabe
+(`glossar.py`): Eine groß geschriebene Variante („Glaube“) trifft nur
+ein groß geschriebenes Wort. Eine kleine („weise“, „gesegnet“) trifft
+ein kleines — und ein großes nur am Satzanfang. Varianten aus mehreren
+Wörtern bleiben, wie sie waren („das Ewige Leben“ und „das ewige
+Leben“). Für andere Ausgangssprachen als Deutsch ändert sich nichts.
+
+Über alle deutschen Texte, die im Projekt liegen (673), fallen 16
+Treffer weg und keiner kommt dazu: Glaube 10 („ich glaube“), Weisheit 4
+(„nach der Weise“), Leiden 1 („wenn wir leiden“), Liebe 1 („der liebe
+Michael“). **Zu wissen:** das Zeitwort „leiden“ bekommt damit keine
+Vorgabe mehr. Soll es eine bekommen, gehört „leiden“ als klein
+geschriebene Variante ins Glossar — das ist dann eine neue
+Glossarfassung, kein Eingriff hier.
+
+### Zahlen werden mitgeschrieben
+
+Zahlen, die im Abschnitt als Ziffern stehen und in der Übersetzung
+nicht, kommen ins Testprotokoll (Feld `zahlen_fehlen` beim Ziel;
+`config.ZAHLEN_MITSCHREIBEN`). **Nur mitgeschrieben, keine Wirkung auf
+die Ausgabe, nichts im Journal.** In der Messung wichen 20 von 180
+Übersetzungen so ab und keine war falsch („12 Körbe“ → „twelve
+baskets“, „18 Uhr“ → „6 p.m.“); der eine echte Zahlenfehler („Vierzig
+Jahre“ → „Cincuenta años“) stand in Worten, die ein Ziffernvergleich
+nicht sieht. Es steht im Protokoll, damit sich nach einem Gottesdienst
+sagen lässt, wie oft es vorkommt.
+
+Prüfstände. Neu: `stellenpruefung_test.py` — die Formen, wie Whisper
+sie schreibt (in Worten, mit „Vers“ und „Kapitel“, halb, mehrere in
+einem Satz, Zahl im Buchnamen); die Regel an den echten falschen
+Ausgaben der Messung; einmal neu; die erste bleibt; Rückstand;
+abschaltbar; Persisch; Journal und Testprotokoll ohne ein Wort des
+Satzes. `stellen_quellen_test.py` — siehe oben. Erweitert:
+`glossar_test.py`, `bibelstellen_test.py`, `zaehlung_test.py`. Sie
+arbeiten mit einem Nachbau des Sprachmodells; die falschen Antworten
+darin sind echte aus den Messungen.
+
 ---
 
 ## 0.5.4 — Erst starten, wenn die Grafikkarte bereit ist
