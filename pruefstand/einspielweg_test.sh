@@ -53,7 +53,7 @@ export PATH="$ECHT/pruefstand/attrappen:$PATH"
 
 GRUEN="\033[32m"; ROT="\033[31m"; GELB="\033[33m"; AUS="\033[0m"
 FEHLER=0
-VON="v0.3.7 v0.3.8 v0.4.1 v0.4.2 v0.4.3 v0.4.4 v0.4.5 v0.4.6 v0.5.0 v0.5.1 v0.5.2 v0.5.3"
+VON="v0.3.7 v0.3.8 v0.4.1 v0.4.2 v0.4.3 v0.4.4 v0.4.5 v0.4.6 v0.5.0 v0.5.1 v0.5.2 v0.5.3 v0.5.4 v0.5.5"
 
 aufraeumen() {
   for t in $VON; do
@@ -289,9 +289,13 @@ for start in $VON; do
   # Von v0.5.3 aus (Rostock, 0.5.4) laeuft der Rechner als Dienst: die
   # Unit, die 0.5.3 geschrieben hat, liegt schon da. Das Update muss sie
   # aus der neuen Vorlage neu schreiben (ExecStartPre cuda_abwarten.py).
-  if [ "$start" = "v0.5.3" ]; then
+  #
+  # Ebenso von v0.5.5 aus (Rostock, 0.6.0): die Unit von 0.5.5 muss die
+  # Zeilen von 0.6.0 bekommen -- Stoppfrist, ExecStopPost, Speicher-
+  # grenzen, Startkette, kein After= auf llama-server.
+  if [ "$start" = "v0.5.3" ] || [ "$start" = "v0.5.5" ]; then
     mkdir -p "$BASIS/units-$start"
-    git -C "$ECHT" show "v0.5.3:devarenu.service.vorlage" \
+    git -C "$ECHT" show "$start:devarenu.service.vorlage" \
       | sed -e "s|@ORDNER@|$ZIEL|g" -e "s|@BENUTZER@|$(id -un)|g" \
             -e "s|@PORT@|8000|g" > "$BASIS/units-$start/devarenu.service"
   fi
@@ -396,6 +400,34 @@ for start in $VON; do
          && echo ja || echo nein)"
     pruefe "  cuda_abwarten.py liegt im neuen Stand" "ja" \
       "$([ -f "$ZIEL/cuda_abwarten.py" ] && echo ja || echo nein)"
+  fi
+  if [ "$start" = "v0.5.5" ]; then
+    U="$BASIS/units-$start/devarenu.service"
+    pruefe "v0.5.5 -> $NEU: devarenu.service neu geschrieben" "ja" \
+      "$(grep -q 'devarenu.service neu geschrieben' "$BASIS/lauf-$start.txt" \
+         && echo ja || echo nein)"
+    pruefe "  gleich der Vorlage des neuen Stands" "ja" \
+      "$(sed -e "s|@ORDNER@|$ZIEL|g" -e "s|@BENUTZER@|$(id -un)|g" \
+             -e "s|@PORT@|8000|g" "$ZIEL/devarenu.service.vorlage" \
+         | cmp -s - "$U" && echo ja || echo nein)"
+    pruefe "  mit Stoppfrist 30 s" "TimeoutStopSec=30" \
+      "$(grep '^TimeoutStopSec=' "$U" 2>/dev/null)"
+    pruefe "  mit ExecStopPost dienst_ende.py" \
+      "ExecStopPost=-$ZIEL/.venv/bin/python $ZIEL/dienst_ende.py" \
+      "$(grep '^ExecStopPost=' "$U" 2>/dev/null)"
+    pruefe "  mit Speichergrenzen" "MemoryHigh=5G MemoryMax=7G" \
+      "$(grep -E '^Memory(High|Max)=' "$U" 2>/dev/null | tr '\n' ' ' | sed 's/ $//')"
+    pruefe "  mit der Startkette" "Environment=DEVARENU_STARTKETTE=1" \
+      "$(grep '^Environment=' "$U" 2>/dev/null)"
+    pruefe "  ohne After= auf llama-server" "nein" \
+      "$(grep '^After=' "$U" | grep -q devarenu-llama && echo ja || echo nein)"
+    pruefe "  systemd neu geladen" "ja" \
+      "$(grep -q 'systemd neu geladen' "$BASIS/lauf-$start.txt" \
+         && echo ja || echo nein)"
+    pruefe "  die neuen Dateien liegen im neuen Stand" "ja" \
+      "$([ -f "$ZIEL/startkette.py" ] && [ -f "$ZIEL/startanzeige.py" ] \
+        && [ -f "$ZIEL/speicherwacht.py" ] && [ -f "$ZIEL/dienst_ende.py" ] \
+        && [ -f "$ZIEL/zusatztext.py" ] && echo ja || echo nein)"
   fi
   if [ "$start" = "v0.5.1" ]; then
     pruefe "v0.5.1 (Rostock) -> $NEU: der Schritt ist Teil des Updates" "ja" \

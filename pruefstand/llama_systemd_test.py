@@ -208,6 +208,14 @@ def rechner(name, ollama_ort):
         shutil.rmtree(kopie)
     arbeitskopie(kopie)
     shutil.copy2(WURZEL / "devarenu-llama.service.vorlage", kopie)
+    # Seit 0.6.0 prueft ExecStartPost, ob llama-server auf der Karte
+    # rechnet (startkette.py). Die Units hier laufen unter dem
+    # Benutzer-systemd mit DESSEN Umgebung: sie saehen das echte
+    # nvidia-smi und die Attrappe nicht auf der Karte. Hier geht es um
+    # die Abhaengigkeiten der Units, nicht um die Karte -- also gilt die
+    # Kette in dieser Kopie nicht, wie auf einem Rechner im Testmodus.
+    # Die Kette selbst prueft startkette_test.py.
+    (kopie / "TESTMODUS").write_text("Pruefstand llama_systemd_test\n")
     (kopie / "teile.json").write_text(json.dumps({"teile": [
         {"art": "llama", "pfad": n, "bytes": len(b), "sha256": SHA[n]}
         for n, b in INHALT.items()]}))

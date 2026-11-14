@@ -253,8 +253,20 @@ ENDE
 
 # Fragt den laufenden Server. Leere Antwort heisst: er antwortet nicht,
 # nicht etwa "Feld ist leer" -- die Unterscheidung macht der Aufrufer.
+#
+# -f seit 0.6.0: waehrend des Starts antwortet die Startanzeige mit 503
+# (startanzeige.py), und deren Antwort traegt schon die neue Fassung.
+# Ohne -f hielte gesund() einen Server fuer gesund, der noch gar nicht
+# geladen hat.
 zustand_holen() {
-  curl -s -m 3 "http://127.0.0.1:$PORT/api/zustand" 2>/dev/null
+  curl -sf -m 3 "http://127.0.0.1:$PORT/api/zustand" 2>/dev/null
+}
+
+# Antwortet gerade die Startanzeige? Dann laeuft die Startkette, und es
+# darf laenger dauern (startkette.py).
+startanzeige_da() {
+  curl -s -m 3 "http://127.0.0.1:$PORT/api/zustand" 2>/dev/null \
+    | grep -q '"startet"'
 }
 
 feld() {
@@ -942,17 +954,35 @@ zurueck() {
 #
 # 60 Durchlaeufe zu 2 Sekunden, wie in dienst.sh. Der Server laedt beim
 # Start das Whisper-Modell; bei kaltem Zwischenspeicher dauert das.
+#
+# Seit 0.6.0: solange die Startanzeige antwortet, bis zu 720 Sekunden --
+# die Startkette startet einen Teil, der auf dem Prozessor gelandet ist,
+# bis zu zweimal neu. Waehrenddessen ist der Dienst kurz "activating"
+# (systemd startet ihn neu); das ist kein Abbruch.
 gesund() {
-  local erwartet="$1" i antwort
-  for i in $(seq 1 60); do
+  local erwartet="$1" antwort beginn frist=120
+  beginn=$(date +%s)
+  while :; do
     antwort="$(zustand_holen)"
     if [ -n "$antwort" ] && [ "$(feld "$antwort" fassung)" = "$erwartet" ]; then
       return 0
     fi
-    systemctl is-active --quiet "$NAME" || return 1
+    if ! systemctl is-active --quiet "$NAME"; then
+      case "$(systemctl is-active "$NAME" 2>/dev/null)" in
+        activating|reloading) ;;
+        *) return 1 ;;
+      esac
+    fi
+    # Startanzeige da, oder systemd startet den Dienst gerade (waehrend
+    # des Wartens auf CUDA lauscht noch niemand): bis zu 720 s, wie
+    # gesundheit.sh.
+    if startanzeige_da \
+       || [ "$(systemctl is-active "$NAME" 2>/dev/null)" = activating ]; then
+      frist=720
+    fi
+    [ $(( $(date +%s) - beginn )) -ge "$frist" ] && return 1
     sleep 2
   done
-  return 1
 }
 
 # Zeigt den JUENGEREN von zwei Staenden -- wie pruefen.sh, das Pult und

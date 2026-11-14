@@ -112,16 +112,27 @@ def llama_pruefen(programm):
         return False, f"--list-devices antwortet nicht in {PRUEFUNG_FRIST_S} s"
     except OSError as f:
         return False, f"llama-server laesst sich nicht starten ({f})"
-    geraete = _GERAET.findall(a.stdout)
+    return geraete_in(a.stdout, a.stderr)
+
+
+def geraete_in(stdout, stderr=""):
+    """(gefunden, beschreibung) aus der Ausgabe von --list-devices.
+
+    Die EINE Stelle, die entscheidet, ob llama-server eine Karte sieht:
+    hier vor jedem Start, in startkette.py nach einem Fehlschlag und in
+    llama_einrichten.programm_pruefen beim Update (0.6.0). Es zaehlt
+    nur eine Zeile "CUDAn: ..." auf stdout -- nicht das Wort CUDA
+    irgendwo: das steht auch in der Meldung des Fehlschlags."""
+    geraete = _GERAET.findall(stdout or "")
     if geraete:
         return True, "; ".join(geraete)
     # Der Grund steht auf stderr ("ggml_cuda_init: failed to initialize
     # CUDA: ..."), die Liste auf stdout ("(none)").
     # Ohne den Zeitstempel davor ("0.00.031.078 E "): sonst sieht
     # jede Zeile anders aus, obwohl der Grund derselbe ist.
-    grund = [_ZEITSTEMPEL.sub("", z) for z in a.stderr.splitlines()
+    grund = [_ZEITSTEMPEL.sub("", z) for z in (stderr or "").splitlines()
              if "CUDA" in z]
-    return False, _eine_zeile(grund[-1] if grund else a.stdout)
+    return False, _eine_zeile(grund[-1] if grund else stdout)
 
 
 def whisper_pruefen():
@@ -211,16 +222,39 @@ def main(argv):
     else:
         sag("Aufruf: cuda_abwarten.py llama <llama-server> | whisper")
         return 0
+    wer = "llama" if argv[1] == "llama" else "whisper"
     grund = ohne_warten()
     if grund:
         sag(f"kein Warten auf CUDA fuer {wofuer}: {grund}")
+        _kette_schreiben(wer, "entfaellt", grund, 0.0)
         return 0
+    _kette_schreiben(wer, "laeuft", "", None)
     try:
-        abwarten(pruefen, wofuer)
+        dauer = abwarten(pruefen, wofuer)
+        if dauer is None:
+            _kette_schreiben(wer, "gescheitert",
+                             "CUDA meldet kein Geraet", _zahl(
+                                 "DEVARENU_CUDA_HOECHSTENS", HOECHSTENS_S))
+        else:
+            _kette_schreiben(wer, "ok", "", dauer)
     except Exception as f:              # noqa: BLE001 -- nie den Start aufhalten
         warne(f"Warten auf CUDA misslang ({type(f).__name__}: "
               f"{_eine_zeile(f, 100)}) -- {wofuer} startet ohne")
     return 0
+
+
+def _kette_schreiben(wer, zustand, grund, dauer):
+    """Der erste Schritt der Startkette (0.6.0, startkette.py): was
+    dieses Warten ergeben hat. Nur aufgeschrieben -- entschieden wird
+    hier weiterhin nichts, der Start geht in jedem Fall weiter. Ob der
+    Dienst danach wirklich auf der Karte rechnet, beweist der naechste
+    Schritt."""
+    try:
+        import startkette
+        startkette.schreiben("karte", zustand, grund, dauer,
+                             datei=f"karte-{wer}")
+    except Exception:                   # noqa: BLE001
+        pass
 
 
 if __name__ == "__main__":

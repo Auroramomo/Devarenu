@@ -313,7 +313,7 @@ if alt.returncode == 0:
     pruefe("Unit neu geschrieben, mit ExecStartPre", True,
            f"ExecStartPre=-{r.kopie}/.venv/bin/python -u {r.kopie}/"
            f"cuda_abwarten.py llama {r.ort}/opt/aktuell/llama-server" in unit)
-    pruefe("mit Startfrist", True, "TimeoutStartSec=300" in unit)
+    pruefe("mit Startfrist", True, "TimeoutStartSec=420" in unit)
     log = r.systemctl()
     pruefe("systemd neu geladen, dann llama-server neu gestartet", True,
            "daemon-reload" in log and "restart devarenu-llama" in log
@@ -323,6 +323,47 @@ if alt.returncode == 0:
     pruefe("nichts geladen (Teile lagen schon da)", [], Anfragen.liste)
 else:
     print("   !     v0.5.3 gibt es nicht als Tag -- Fall nicht geprueft")
+    FEHLER += 1
+
+titel("2c) Rostock 0.5.5 -> 0.6.0: die Unit von 0.5.5 wird neu geschrieben")
+# Was das Update von 0.5.5 mitbringen MUSS: der Schalter gegen den
+# vollen Arbeitsspeicher, die Speichergrenzen und die Startpruefung.
+alt = subprocess.run(["git", "-C", str(WURZEL), "show",
+                      "v0.5.5:devarenu-llama.service.vorlage"],
+                     capture_output=True, text=True)
+if alt.returncode == 0:
+    (r.kopie / "devarenu-llama.service.vorlage").write_text(alt.stdout)
+    r.starten()
+    unit = (r.ort / "units" / "devarenu-llama.service").read_text()
+    pruefe("Ausgangslage: Unit von 0.5.5, ohne --cache-ram", False,
+           "--cache-ram" in unit or "ExecStartPost" in unit)
+    shutil.copy2(r.ort / "vorlage-neu", r.kopie / "devarenu-llama.service.vorlage")
+    Anfragen.liste.clear()
+    r.starten()
+    print("      " + r.ergebnis())
+    unit = (r.ort / "units" / "devarenu-llama.service").read_text()
+    start = next((z for z in unit.splitlines()
+                  if z.startswith("ExecStart=")), "")
+    pruefe("Rueckgabe 0", 0, r.rc)
+    pruefe("ExecStart endet mit --cache-ram 0", True,
+           start.endswith("--alias gemma4-12b --cache-ram 0"))
+    pruefe("ExecStartPost ruft die Startpruefung, OHNE '-'", True,
+           f"ExecStartPost={r.kopie}/.venv/bin/python -u {r.kopie}/"
+           f"startkette.py llama {r.ort}/opt/aktuell/llama-server " in unit)
+    pruefe("mit Speichergrenzen", True,
+           "\nMemoryHigh=9G\n" in unit and "\nMemoryMax=10G\n" in unit)
+    pruefe("ohne Before=devarenu.service", False,
+           any(z.startswith("Before=") for z in unit.splitlines()))
+    pruefe("kein Platzhalter bleibt stehen", False, "@" in "".join(
+        z for z in unit.splitlines() if not z.startswith("#")))
+    log = r.systemctl()
+    pruefe("systemd neu geladen, dann llama-server neu gestartet", True,
+           "daemon-reload" in log and "restart devarenu-llama" in log
+           and log.index("daemon-reload") < log.index("restart devarenu-llama"))
+    pruefe("llama-server laeuft und ist eingeschaltet", (True, True),
+           (r.aktiv("devarenu-llama"), r.an("devarenu-llama")))
+else:
+    print("   !     v0.5.5 gibt es nicht als Tag -- Fall nicht geprueft")
     FEHLER += 1
 r.weg()
 

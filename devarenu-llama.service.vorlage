@@ -17,10 +17,48 @@
 # Nur 127.0.0.1: das Modell ist kein Dienst fuers Saalnetz.
 # Conflicts=ollama.service: es darf nie Ollama UND llama-server ein
 # Modell im Grafikspeicher halten.
+#
+# 0.6.0, ARBEITSSPEICHER (Rostock, 12.11.2026, oom-kill):
+#   --cache-ram 0   llama-server legt die Zwischenstaende beantworteter
+#                Anfragen im ARBEITSSPEICHER ab, um spaetere Anfragen
+#                mit gleichem Anfang schneller zu beginnen -- in der
+#                Vorgabe bis 8192 MiB. Gemessen am 13.11.2026: 1,3 GB
+#                nach dem Laden, 9,6 GB nach 78 Sekunden Uebersetzung,
+#                danach 9,5 bis 10,3 GB, im Journal 681-mal "making
+#                room for prompt cache entry". Mit --cache-ram 0: 2,0
+#                bis 2,2 GB, 45 Minuten flach. Die Uebersetzung ist
+#                gleich schnell (Median je Abschnitt 2,12 s mit, 2,10 s
+#                ohne): jede Anfrage hat einen anderen Abschnitt, es
+#                gibt nichts wiederzuverwenden.
+#                Die Gewichte haelt llama-server NICHT zusaetzlich im
+#                Arbeitsspeicher: nach dem Laden bleiben 1,3 GB, mit
+#                jedem --load-mode (mmap, none, mlock) dieselben.
+#   MemoryHigh=9G, MemoryMax=10G   Gemessen (14.11.2026) in der
+#                Kontrollgruppe: auf der Karte 0,5 GB, AUF DER CPU 7,5 GB
+#                -- ohne Karte haelt llama-server Modell und Zwischen-
+#                speicher im Arbeitsspeicher. Der CPU-Fall muss hinein-
+#                passen: nach dem dritten gescheiterten Start laeuft er
+#                so weiter (Startkette). Mit 4G/6G gemessen: auf 0,3
+#                Token/s ausgebremst, 3,4 GB ausgelagert; ohne Swap
+#                waere er bei 6G getoetet und neu gestartet worden, ohne
+#                Ende. 10G faengt trotzdem, wofuer die Grenze da ist:
+#                der Zwischenspeicher von bis 0.5.5 erreichte 10,3 GB.
+#                Dann beendet der Kern NUR llama-server, und
+#                Restart=on-failure startet ihn neu. Bis 0.5.5 traf es
+#                stattdessen devarenu.service.
+#
+# 0.6.0, STARTKETTE: ExecStartPost prueft nach jedem Start, ob
+# llama-server lauscht, auf der Grafikkarte rechnet und einen Probesatz
+# uebersetzt (startkette.py). Besteht er nicht, endet die Pruefung mit
+# 1: systemd beendet llama-server und startet ihn neu -- ein Prozess,
+# der auf der CPU gelandet ist, kommt nur durch einen neuen auf die
+# Karte. Beim dritten gescheiterten Start endet sie mit 0, und es bleibt
+# beim Verhalten bis 0.5.5 (laeuft, das Pult zeigt es rot).
+# Kein Before=devarenu.service mehr: die Unit gilt erst NACH der
+# Pruefung als gestartet, und Devarenu soll waehrenddessen laden.
 [Unit]
 Description=Devarenu: llama-server (Sprachmodell der Uebersetzung)
 After=network.target
-Before=devarenu.service
 Conflicts=ollama.service
 
 [Service]
@@ -35,10 +73,19 @@ SupplementaryGroups=video render
 # startet llama-server trotzdem. Siehe cuda_abwarten.py.
 ExecStartPre=-@ORDNER@/.venv/bin/python -u @ORDNER@/cuda_abwarten.py llama @LLAMA_SERVER@
 # Das Warten zaehlt zur Startfrist; die Vorgabe (90 s) ist zu kurz.
-TimeoutStartSec=300
-ExecStart=@LLAMA_SERVER@ -m @GGUF@ --host 127.0.0.1 --port @LLAMA_PORT@ -ngl 999 -c 16384 -np 4 -fa on --no-mmproj --alias gemma4-12b
+# Seit 0.6.0 zaehlt auch die Pruefung danach dazu: hoechstens 150 s
+# Warten auf CUDA (120 s und eine letzte Pruefung von bis zu 30 s),
+# 150 s Laden, 60 s fuer den Probesatz -- zusammen 360 s. Die Frist
+# liegt mit einer Minute Luft darueber. Bricht systemd trotzdem ab,
+# zaehlt der Versuch: die Pruefung zaehlt ihn gleich zu Beginn.
+TimeoutStartSec=420
+ExecStart=@LLAMA_SERVER@ -m @GGUF@ --host 127.0.0.1 --port @LLAMA_PORT@ -ngl 999 -c 16384 -np 4 -fa on --no-mmproj --alias gemma4-12b --cache-ram 0
+# OHNE "-": scheitert die Pruefung, soll der Start scheitern.
+ExecStartPost=@ORDNER@/.venv/bin/python -u @ORDNER@/startkette.py llama @LLAMA_SERVER@ @LLAMA_PORT@
 Restart=on-failure
 RestartSec=5
+MemoryHigh=9G
+MemoryMax=10G
 NoNewPrivileges=yes
 
 [Install]

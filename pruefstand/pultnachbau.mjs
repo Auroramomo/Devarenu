@@ -198,7 +198,10 @@ export function pultBauen({ zustand, pegel, extra = {} } = {}) {
       const schluessel = Object.keys(antworten)
         .find(k => String(u).startsWith(k));
       const d = schluessel ? antworten[schluessel] : {};
-      return Promise.resolve({ ok: true, status: 200,
+      // extra.status: ein anderer HTTP-Status je Weg (0.6.0), etwa 503
+      // fuer /api/zustand, solange die Startanzeige antwortet.
+      const status = (extra.status || {})[schluessel] ?? 200;
+      return Promise.resolve({ ok: status >= 200 && status < 300, status,
                                json: () => Promise.resolve(d) });
     },
   };

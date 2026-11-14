@@ -10,7 +10,8 @@ heute davon fehlt.
 Die Antwort auf „ist es fertig?" lautet bis dahin: nein, und hier
 steht warum.
 
-*Stand: 0.5.0, 07.10.2026.*
+*Stand: 0.5.0, 07.10.2026. Zur Fassungsnummer ergänzt mit 0.6.0,
+14.11.2026 (B8).*
 
 ---
 
@@ -447,6 +448,15 @@ die Rückmeldungen „verständlich / schwer verständlich“ je Sprache und
 ein Satz der Technik vor Ort. Jede Fehlerbehebung in dieser Zeit
 startet den Monat **nicht** neu, steht aber in der Liste — eine, die
 etwas am Ablauf ändert, schon.
+
+**Zur Fassungsnummer (14.11.2026):** Mit 0.5.2 hieß es, nach den
+0.5.x-Fassungen komme keine 0.6, sondern gleich der Testmonat und dann
+1.0. Das ist **aufgehoben**. Auf 0.5.5 folgt 0.6.0: sie ändert den
+Ablauf (Startkette, Speichergrenzen, Abschalten) und ist damit genau
+die Art Fassung, die nach dem Absatz oben den Monat neu beginnen ließe.
+Für B8 selbst ändert sich nichts: der Monat läuft mit der Fassung, die
+1.0 werden soll, gleich welche Nummer sie davor trägt. Er hat noch
+nicht begonnen.
 
 ---
 

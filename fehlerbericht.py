@@ -123,6 +123,15 @@ def _system():
                    "--format=csv,noheader"])
     zeilen.append("Grafik         " + (karte.split("\n")[0] if karte
                                        else "keine NVIDIA erkannt"))
+    # Seit 0.6.0: wie viel Arbeitsspeicher der Rechner hat. Nach dem
+    # oom-kill in Rostock (12.11.2026) wusste das niemand.
+    try:
+        import speicherwacht
+        s = speicherwacht.stand()
+        zeilen.append(f"Arbeitsspeicher {s['gesamt_mb']} MB, Swap "
+                      f"{s['swap_gesamt_mb']} MB")
+    except Exception:
+        pass
     return zeilen
 
 
@@ -207,17 +216,61 @@ def _update():
             for k in ("was", "version", "vorher", "zeit") if k in d]
 
 
-def _journal():
-    """Nur ab Warnstufe, nur diese drei Dienste, nur heute und gestern."""
+# Die Dienste, deren Warnungen in den Bericht duerfen. devarenu-llama seit
+# 0.6.0: der Sprachmodell-Server, der seit 0.5.2 uebersetzt.
+JOURNAL_DIENSTE = ("devarenu", "devarenu-llama", "dnsmasq", "devarenu-update")
+JOURNAL_MINDESTENS_TAGE = 8
+
+
+def journal_beginn(jetzt=None):
+    """Ab wann das Journal gelesen wird: bis vor den letzten Sabbat.
+
+    Bis 0.5.5 waren es "-2 days". Ein Bericht, der donnerstags im Fenster
+    hinausgeht, kam damit nie bis zum Gottesdienst zurueck -- also genau
+    nicht dorthin, wo es schiefging (Rostock, 31.10.2026).
+
+    Gemeint ist der LETZTE Sabbat vor heute: der Samstag, der nicht heute
+    ist, und davon der Freitag 0 Uhr, weil der Sabbat am Freitagabend
+    beginnt. Mindestens aber JOURNAL_MINDESTENS_TAGE zurueck -- der
+    fruehere der beiden Zeitpunkte gilt."""
+    from datetime import timedelta
+    jetzt = jetzt or datetime.now()
+    heute = jetzt.replace(hour=0, minute=0, second=0, microsecond=0)
+    zurueck = (heute.weekday() - 5) % 7 or 7     # Sa = 5
+    freitag = heute - timedelta(days=zurueck + 1)
+    return min(freitag, jetzt - timedelta(days=JOURNAL_MINDESTENS_TAGE))
+
+
+def _journal(jetzt=None):
+    """Nur ab Warnstufe, nur diese Dienste, bis vor den letzten Sabbat."""
+    seit = journal_beginn(jetzt).strftime("%Y-%m-%d %H:%M:%S")
     zeilen = []
-    for dienst in ("devarenu", "dnsmasq", "devarenu-update"):
+    for dienst in JOURNAL_DIENSTE:
         aus = _lauf(["journalctl", "-u", dienst, "-p", "warning",
-                     "--since", "-2 days", "--no-pager", "-n", "40"], zeit=30)
+                     "--since", seit, "--no-pager", "-n", "40"], zeit=30)
         if not aus or "No entries" in aus or "-- Keine" in aus:
             continue
         zeilen.append(f"[{dienst}]")
         zeilen += ["  " + z for z in aus.split("\n")[-40:]]
-    return zeilen or ["keine Warnungen oder Fehler in den letzten zwei Tagen"]
+    return zeilen or [f"keine Warnungen oder Fehler seit {seit}"]
+
+
+def _speicher():
+    """Wie voll der Arbeitsspeicher in den letzten Tagen wurde (0.6.0).
+
+    Der Zeitraum der Grafikkarte, eine Zeile je Tag: der knappste
+    Augenblick, mit den groessten Prozessen in diesem Augenblick --
+    Name und Groesse, keine Befehlszeilen. Darunter der Stand von
+    jetzt."""
+    try:
+        import speicherwacht
+        zeilen = speicherwacht.zeilen(7) or ["(noch nichts gemessen)"]
+        zeilen.append("Jetzt:")
+        zeilen += ["  " + z for z in speicherwacht.stand_als_zeilen(
+            speicherwacht.einmal(schreiben=False))]
+    except Exception:
+        return ["(nicht verfuegbar)"]
+    return zeilen
 
 
 def _grafik():
@@ -246,7 +299,18 @@ def _rueckmeldung():
     return ["Datum;Sprache;verstaendlich;schwer"] + zeilen
 
 
-def bauen():
+def bauen(anlass_zeilen=None, mit_pruefen=True):
+    """Der Bericht als Text.
+
+    anlass_zeilen: was den Bericht ausgeloest hat, etwa der Speicherstand
+    vor einem oom-kill oder der gescheiterte Schritt der Startkette
+    (0.6.0). Feste Texte des Servers und Zahlen, keine Inhalte; der
+    Riegel unten laeuft auch ueber sie.
+
+    mit_pruefen=False laesst pruefen.sh weg (es dauert Minuten). Bis
+    0.5.5 tauschten die Aufrufer dafuer _pruefen_zusammen im Modul aus --
+    zwei gleichzeitige Abrufe im Server sahen dann den Tausch des
+    anderen."""
     jetzt = datetime.now().strftime("%d.%m.%Y %H:%M")
     kopf = [
         "Devarenu -- Fehlerbericht",
@@ -258,12 +322,16 @@ def bauen():
         "Saal, keine Namen aus dem Manuskript, kein WLAN-Passwort.",
     ]
     teile = [
+        _abschnitt("Anlass", list(anlass_zeilen or [])),
         _abschnitt("Fassung", _fassung()),
         _abschnitt("Rechner", _system()),
         _abschnitt("Systemcheck", _systemcheck()),
-        _abschnitt("Durchsicht (pruefen.sh)", _pruefen_zusammen()),
+        _abschnitt("Durchsicht (pruefen.sh)",
+                   _pruefen_zusammen() if mit_pruefen
+                   else ["(uebersprungen, siehe pruefen.sh)"]),
         _abschnitt("Letztes Update", _update()),
         _abschnitt("Grafikkarte", _grafik()),
+        _abschnitt("Arbeitsspeicher", _speicher()),
         _abschnitt("Rueckmeldung der Zuhoerer", _rueckmeldung()),
         _abschnitt("Meldungen ab Warnstufe", _journal()),
     ]
@@ -289,10 +357,7 @@ def main():
     p.add_argument("--schnell", action="store_true",
                    help="ohne pruefen.sh, das dauert am laengsten")
     a = p.parse_args()
-    if a.schnell:
-        global _pruefen_zusammen
-        _pruefen_zusammen = lambda: ["(uebersprungen)"]
-    sys.stdout.write(bauen())
+    sys.stdout.write(bauen(mit_pruefen=not a.schnell))
     return 0
 
 

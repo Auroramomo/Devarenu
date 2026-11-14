@@ -68,7 +68,9 @@ BASIS = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASIS))
 
 import config  # noqa: E402
+import cuda_abwarten  # noqa: E402
 import sprachmodell  # noqa: E402
+import startkette  # noqa: E402
 
 BLOCK = 1 << 20
 LESE_FRIST = 60          # Sekunden ohne ein Byte -> abgerissen
@@ -79,12 +81,8 @@ VRAM_GRENZE_MIB = 16 * 1024
 # Gilt, wenn Devarenu gerade nicht auf der Karte steht.
 WHISPER_MIB_SCHAETZUNG = 2400
 
-PROBE_SYSTEM = ("Du bist Fachuebersetzer fuer christliche Predigttexte. "
-                "Uebersetze den Abschnitt von Deutsch nach Englisch.\n"
-                "Regeln:\n- Gib ausschliesslich die Uebersetzung aus. "
-                "Keine Erklaerung, keine Anfuehrungszeichen, kein Markdown.")
-PROBE_TEXT = ("Und Jesus sprach zu ihnen: Ich bin das Brot des Lebens. Wer "
-              "zu mir kommt, den wird nicht hungern.")
+# Probesatz und Pruefung stehen seit 0.6.0 in startkette.py: die Probe
+# beim Update und die Pruefung bei jedem Start sind DIESELBE.
 
 
 def _env(name, vorgabe):
@@ -208,9 +206,15 @@ def stempel_setzen(p, e):
         pass
 
 
-def systemctl(*args, pruefen=False):
-    a = subprocess.run(SYSTEMCTL + list(args), capture_output=True,
-                       text=True, timeout=180, stdin=subprocess.DEVNULL)
+def systemctl(*args, pruefen=False, frist=180):
+    try:
+        a = subprocess.run(SYSTEMCTL + list(args), capture_output=True,
+                           text=True, timeout=frist, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        if pruefen:
+            raise Abbruch(f"systemctl {' '.join(args)} antwortet nicht in "
+                          f"{frist} s")
+        raise
     if pruefen and a.returncode != 0:
         raise Abbruch(f"systemctl {' '.join(args)} scheiterte: "
                       f"{(a.stderr or a.stdout).strip()[:120]}")
@@ -446,9 +450,15 @@ def programm_pruefen():
     if f"build {config.LLAMA_BUILD.lstrip('b')}" not in text:
         raise Abbruch(f"llama-server meldet nicht Build {config.LLAMA_BUILD}: "
                       f"{text.strip()[:100]}")
-    if "CUDA" not in (g.stdout + g.stderr):
-        raise Abbruch("llama-server sieht keine NVIDIA-Grafikkarte "
-                      "(Treiber? libcuda?)")
+    # Bis 0.5.5 stand hier: "CUDA" irgendwo in der Ausgabe. Das fand auch
+    # "ggml_cuda_init: failed to initialize CUDA: no CUDA-capable device
+    # is detected" -- die Meldung des Fehlschlags zaehlte als Erfolg.
+    # Jetzt dieselbe Frage wie vor jedem Start (cuda_abwarten.py): nennt
+    # --list-devices ein Geraet, eine Zeile "CUDAn: ..."?
+    gefunden, was = cuda_abwarten.geraete_in(g.stdout, g.stderr)
+    if not gefunden:
+        raise Abbruch(f"llama-server sieht keine NVIDIA-Grafikkarte "
+                      f"(Treiber? libcuda?): {was}")
 
 
 # --------------------------------------------------------------- Unit
@@ -531,53 +541,27 @@ def hauptpid(unit):
 
 
 def probe(frist_ende):
-    """Der echte Aufruf. Zurueck ein dict; "ok" sagt, ob er besteht."""
-    import requests
-    url = sprachmodell.llama_url()
-    ende = min(frist_ende, time.time() + GESUNDHEIT_FRIST)
-    while True:
-        try:
-            if requests.get(f"{url}/health", timeout=5).status_code == 200:
-                break
-        except Exception:
-            pass
-        if time.time() > ende:
-            return {"ok": False, "grund": "llama-server kam nicht hoch "
-                    f"(kein /health in {GESUNDHEIT_FRIST} s)"}
-        time.sleep(2)
-    adresse, rumpf, kopf = sprachmodell.anfrage(
-        sprachmodell.LLAMA, PROBE_SYSTEM, PROBE_TEXT)
-    t0 = time.perf_counter()
-    try:
-        a = requests.post(adresse, json=rumpf, headers=kopf, timeout=120)
-        a.raise_for_status()
-        d = a.json()
-    except Exception as f:
-        return {"ok": False, "grund": f"Uebersetzungsaufruf scheiterte "
-                f"({type(f).__name__}: {str(f)[:80]})"}
-    dauer = time.perf_counter() - t0
-    m = (d.get("choices") or [{}])[0].get("message") or {}
-    text = sprachmodell.bereinigen(m.get("content") or "")
-    gedacht = (m.get("reasoning_content") or "").strip()
-    token = (d.get("usage") or {}).get("completion_tokens")
-    tempo = (d.get("timings") or {}).get("predicted_per_second")
-    erg = {"text": text, "s": round(dauer, 2), "token": token,
-           "token_s": round(tempo, 1) if tempo else None}
-    if not text:
-        return dict(erg, ok=False, grund="die Probe kam leer zurueck")
-    if gedacht or "</think>" in (m.get("content") or ""):
-        return dict(erg, ok=False, grund="das Modell denkt trotz "
-                    "abgeschaltetem Denken")
-    if token and token > 120:
-        return dict(erg, ok=False, grund=f"zu lange Antwort ({token} Token) "
-                    f"-- nicht nur die Uebersetzung")
-    # Grafikspeicher: llama-server plus Whisper (Devarenu).
+    """Der echte Aufruf. Zurueck ein dict; "ok" sagt, ob er besteht.
+
+    Seit 0.6.0 DIESELBE Pruefung wie bei jedem Start des Dienstes
+    (startkette.llama_pruefen): lauscht, rechnet auf der Karte,
+    uebersetzt den Probesatz in vertretbarer Zeit. Hier kommt nur dazu,
+    was allein das Update wissen muss: ob der Grafikspeicher mit Whisper
+    zusammen reicht."""
     k = karte()
+    # Ueber die Haupt-PID der Unit: auf einem Rechner kann daneben ein
+    # anderer llama-server laufen (Ollamas Laeufer heisst auch so).
+    eigen = hauptpid(f"{UNIT}.service")
+    erg = startkette.llama_pruefen(
+        sprachmodell.llama_url(), pid=eigen or None,
+        mit_karte=k is not None and not startkette.gilt_nicht(),
+        lauscht_frist=max(1, min(frist_ende - time.time(),
+                                 GESUNDHEIT_FRIST)))
+    if not erg["ok"]:
+        return erg
+    # Grafikspeicher: llama-server plus Whisper (Devarenu).
     if k is not None:
         prozesse, belegt, gesamt = k
-        # Ueber die Haupt-PID der Unit: auf einem Rechner kann daneben ein
-        # anderer llama-server laufen (Ollamas Laeufer heisst auch so).
-        eigen = hauptpid(f"{UNIT}.service")
         llama = sum(m for p, pfad, m in prozesse if p == eigen) if eigen \
             else sum(m for p, pfad, m in prozesse
                      if Path(pfad).name.startswith("llama-server")
@@ -658,10 +642,17 @@ def einrichten(frist_ende):
         sag("Ollama wird fuer die Probe angehalten (nicht abgeschaltet)")
         systemctl("stop", "ollama")
     try:
-        systemctl("restart", f"{UNIT}.service", pruefen=True)
+        # Seit 0.6.0 kehrt "restart" erst zurueck, wenn die Startpruefung
+        # (ExecStartPost, startkette.py) entschieden hat -- bis zu
+        # TimeoutStartSec der Unit (420 s). Scheitert sie, steht ihr
+        # Grund in update/startkette/llama.json, nicht in der Ausgabe
+        # von systemctl.
+        systemctl("restart", f"{UNIT}.service", pruefen=True, frist=480)
         p = probe(frist_ende)
     except Abbruch as f:
-        p = {"ok": False, "grund": str(f)}
+        kette = startkette.lesen("llama", nur_lebend=False) or {}
+        p = {"ok": False, "grund": (f"Startpruefung: {kette['grund']}"
+                                    if kette.get("grund") else str(f))}
     if not p.get("ok"):
         systemctl("stop", f"{UNIT}.service")
         systemctl("disable", f"{UNIT}.service")

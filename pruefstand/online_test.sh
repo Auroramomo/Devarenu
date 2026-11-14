@@ -755,7 +755,10 @@ ME
 chmod +x "$J/nmcli" "$J/systemctl" "$J/meldung.sh"
 
 j_lauf() {  # $1 uebersetzung ja/nein
+  # PROBE_FRIST/TAKT: ohne Netz wartet der Knopf sonst 20 Sekunden auf
+  # den Update-Server (0.6.0). Hier gibt es nichts abzuwarten.
   (cd "$J" && DEVARENU_NMCLI="$J/nmcli" DEVARENU_SYSTEMCTL="$J/systemctl" \
+     DEVARENU_PROBE_FRIST=0 DEVARENU_PROBE_TAKT=0 \
      DEVARENU_RTCWAKE=/bin/true DEVARENU_POWEROFF=/bin/true \
      DEVARENU_DATEN="$J/abl" DEVARENU_PORT=1 \
      DEVARENU_UEBERSETZT_TEST="${1:-nein}" \
@@ -826,6 +829,120 @@ pruefe "Server nicht erreichbar: gescheitert" "gescheitert" "$(lage)"
 pruefe "und zwar als \"Kein Internet\"" "ja" \
   "$(grep -q 'Kein Internet' "$J/update/online-lauf.json" && echo ja || echo nein)"
 rm -f "$J/netz_da" "$J/updater.log"
+cat > "$J/aktualisieren.sh" <<'UPD'
+#!/usr/bin/env bash
+echo "LIEF" >> "$(dirname "$0")/updater.log"
+echo "0.9.1" > "$(dirname "$0")/VERSION"
+exit 0
+UPD
+
+# 3d) DER VERSUCH ENTSCHEIDET (0.6.0). In Rostock meldete der Knopf am
+#     12./13.11.2026 "Kein Internet ... eine andere Verbindung gibt es
+#     nicht", waehrend der Rechner Internet hatte. Der Satz hing an
+#     einer Zeile: nmcli musste wortgleich "connected" sagen -- und sagt
+#     "connected (site only)", solange SEINE Probe (unter Arch ein Abruf
+#     von ping.archlinux.org) nicht bestanden ist.
+#
+#     Hier fragt der Knopf den Update-Server selbst. curl ist eine
+#     Attrappe: erreichbar, wenn die Datei server_da liegt; nmcli
+#     schreibt jeden Aufruf mit und legt bei "connection up" die Datei
+#     up_gelungen an, wenn up_geht da ist.
+cat > "$J/nmcli2" <<'NM'
+#!/bin/sh
+d="$(dirname "$0")"
+echo "$*" >> "$d/nmcli.log"
+case "$*" in
+  *"STATE general"*) cat "$d/nm_zustand" 2>/dev/null || echo disconnected ;;
+  *"CONNECTIVITY general"*) echo limited ;;
+  *"connection show --active"*) echo "" ;;
+  *"connection up"*)
+    [ -f "$d/up_geht" ] || exit 4
+    : > "$d/up_gelungen"
+    [ -f "$d/up_bringt_internet" ] && : > "$d/server_da" ;;
+esac
+exit 0
+NM
+cat > "$J/curl" <<'CU'
+#!/bin/sh
+d="$(dirname "$0")"
+echo "$*" >> "$d/curl.log"
+[ -f "$d/server_da" ] && exit 0
+exit 7
+CU
+chmod +x "$J/nmcli2" "$J/curl"
+j_probe() {
+  rm -f "$J/nmcli.log" "$J/curl.log" "$J/updater.log" "$J/up_gelungen"
+  : > "$J/update/online-jetzt"
+  (cd "$J" && DEVARENU_NMCLI="$J/nmcli2" DEVARENU_SYSTEMCTL="$J/systemctl" \
+     DEVARENU_CURL="$J/curl" \
+     DEVARENU_UPDATE_PROBE="https://update.beispiel.invalid/" \
+     DEVARENU_PROBE_FRIST=2 DEVARENU_PROBE_TAKT=1 \
+     DEVARENU_RTCWAKE=/bin/true DEVARENU_POWEROFF=/bin/true \
+     DEVARENU_DATEN="$J/abl" DEVARENU_PORT=1 DEVARENU_UEBERSETZT_TEST=nein \
+     bash wartungsfenster.sh --jetzt 2>&1) || true
+}
+satz() { sed -n 's/.*"text": *"\(.*\)",*$/\1/p' "$J/update/online-lauf.json" | head -1; }
+cat > "$J/aktualisieren.sh" <<'UPD'
+#!/usr/bin/env bash
+echo "LIEF" >> "$(dirname "$0")/updater.log"
+exit 0
+UPD
+
+# Der Fall aus Rostock: NetworkManager haelt nichts von der Verbindung,
+# der Update-Server antwortet.
+echo "connected (site only)" > "$J/nm_zustand"; touch "$J/server_da"
+rm -f "$J/up_geht" "$J/up_bringt_internet"
+AUSJ="$(j_probe)"
+pruefe "\"connected (site only)\", Server erreichbar: das Update laeuft" "ja" \
+  "$([ -f "$J/updater.log" ] && echo ja || echo nein)"
+pruefe "   gefragt wurde der Update-Server" "ja" \
+  "$(grep -q 'update.beispiel.invalid' "$J/curl.log" && echo ja || echo nein)"
+pruefe "   das Wartungs-WLAN wurde NICHT angefasst" "nein" \
+  "$(grep -q 'connection up' "$J/nmcli.log" && echo ja || echo nein)"
+pruefe "   und es steht da, dass die bestehende Verbindung bleibt" "ja" \
+  "$(printf '%s' "$AUSJ" | grep -q 'bestehende Verbindung wird benutzt' && echo ja || echo nein)"
+# Dasselbe, wenn NetworkManager gar nichts Brauchbares sagt.
+echo "connecting" > "$J/nm_zustand"
+AUSJ="$(j_probe)"
+pruefe "\"connecting\", Server erreichbar: das Update laeuft" "ja" \
+  "$([ -f "$J/updater.log" ] && echo ja || echo nein)"
+
+# Nicht erreichbar: dann das Wartungs-WLAN, und es bringt Internet.
+rm -f "$J/server_da"; touch "$J/up_geht" "$J/up_bringt_internet"
+echo "connected (local only)" > "$J/nm_zustand"
+AUSJ="$(j_probe)"
+pruefe "nicht erreichbar: das Wartungs-WLAN wird verbunden" "ja" \
+  "$(grep -q 'connection up P' "$J/nmcli.log" && echo ja || echo nein)"
+pruefe "   und danach laeuft das Update" "ja" \
+  "$([ -f "$J/updater.log" ] && echo ja || echo nein)"
+
+# Nicht erreichbar, das Wartungs-WLAN laesst sich nicht verbinden,
+# sonst steht nur das Saalnetz.
+rm -f "$J/server_da" "$J/up_geht" "$J/up_bringt_internet"
+echo "connected (local only)" > "$J/nm_zustand"
+AUSJ="$(j_probe)"
+pruefe "nicht erreichbar, WLAN geht nicht: kein Update" "nein" \
+  "$([ -f "$J/updater.log" ] && echo ja || echo nein)"
+pruefe "   der Satz sagt, was versucht wurde" \
+  "Kein Internet. Der Update-Server ist ueber die bestehende Verbindung nicht erreichbar, und das Wartungs-WLAN liess sich nicht verbinden. Es wurde nichts geaendert." \
+  "$(satz)"
+pruefe "   und behauptet nicht mehr, es gebe keine andere Verbindung" "nein" \
+  "$(grep -q 'andere Verbindung gibt es nicht' "$J/update/online-lauf.json" && echo ja || echo nein)"
+# Das WLAN verbindet sich, bringt aber kein Internet.
+touch "$J/up_geht"; echo "connected" > "$J/nm_zustand"
+AUSJ="$(j_probe)"
+pruefe "WLAN verbunden, Server trotzdem nicht erreichbar: der Satz" \
+  "Kein Internet. Eine Verbindung steht, der Update-Server ist darueber aber nicht erreichbar. Es wurde nichts geaendert." \
+  "$(satz)"
+# Gar keine Verbindung.
+rm -f "$J/up_geht"; echo "disconnected" > "$J/nm_zustand"
+AUSJ="$(j_probe)"
+pruefe "keine Verbindung, WLAN geht nicht: der Satz" \
+  "Kein Internet. Es steht keine Verbindung, und das Wartungs-WLAN liess sich nicht verbinden. Es wurde nichts geaendert." \
+  "$(satz)"
+pruefe "   der Fenster-Timer kommt zurueck" "ja" \
+  "$(grep -q 'start devarenu-fenster.timer' "$J/systemctl.log" && echo ja || echo nein)"
+rm -f "$J/server_da" "$J/up_geht" "$J/up_bringt_internet" "$J/updater.log"
 cat > "$J/aktualisieren.sh" <<'UPD'
 #!/usr/bin/env bash
 echo "LIEF" >> "$(dirname "$0")/updater.log"

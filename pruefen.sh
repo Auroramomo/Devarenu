@@ -142,6 +142,15 @@ else
   info "und ist fuer den Livebetrieb zu langsam."
 fi
 
+# Arbeitsspeicher (0.6.0). Rostock, 12.11.2026: der Dienst wurde wegen
+# vollem Arbeitsspeicher beendet (oom-kill), und niemand wusste, wie viel
+# der Rechner hat. Was der Betrieb braucht, steht mit der Messung in
+# speicherwacht.py -- nur dort, damit hier nicht eine zweite Zahl steht.
+if [ -f "$ORDNER/speicherwacht.py" ]; then
+  if [ -x "$PY" ]; then SPY="$PY"; else SPY="python3"; fi
+  "$SPY" "$ORDNER/speicherwacht.py" --pruefen 2>/dev/null | zeilen
+fi
+
 # Der Testmodus. Er gehoert HIERHIN, direkt unter die Karte: ohne
 # Karte ist er die Erklaerung, mit Karte ist eine herumliegende Marke
 # ein Befund. Beides sagt testmodus.py selbst -- und nur es, damit es
@@ -720,8 +729,20 @@ fi
 # ------------------------------------------------------------ Server
 blau "Server"
 
-ANTWORT="$(curl -s -m 5 "http://127.0.0.1:$PORT/api/zustand" 2>/dev/null)"
-if [ -z "$ANTWORT" ]; then
+# -f seit 0.6.0: waehrend des Starts antwortet die Startanzeige mit 503
+# und dem Stand der Startkette -- das ist noch nicht der Server.
+ANTWORT="$(curl -sf -m 5 "http://127.0.0.1:$PORT/api/zustand" 2>/dev/null)"
+STARTANZEIGE=""
+[ -z "$ANTWORT" ] && STARTANZEIGE="$(curl -s -m 5 \
+  "http://127.0.0.1:$PORT/api/zustand" 2>/dev/null | grep '"startet"')"
+if [ -n "$STARTANZEIGE" ]; then
+  warn "Der Dienst startet gerade. Stand der Startkette:"
+  printf '%s' "$STARTANZEIGE" \
+    | grep -o '"schritt": *"[a-z]*", *"zustand": *"[a-z]*"' \
+    | sed -e 's/"schritt": *"\([a-z]*\)", *"zustand": *"\([a-z]*\)"/\1 \2/' \
+    | while read -r z; do info "  $z"; done
+  info "In einer Minute noch einmal:  bash pruefen.sh"
+elif [ -z "$ANTWORT" ]; then
   if [ "$DIENST_LAEUFT" = ja ]; then
     fehl "Antwortet nicht auf Port $PORT, obwohl der Dienst laeuft."
     info "Beim Start laedt er das Whisper-Modell, das dauert einige"

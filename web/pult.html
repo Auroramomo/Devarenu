@@ -943,6 +943,10 @@ wenn der Dienst neu startet, und wird nach sieben Tagen gelöscht.</p>
 <details class=hilfe id=grafiktage hidden>
   <summary data-t=grafik_tage>Die letzten Tage</summary>
   <div><ul class=wartungliste id=grafikliste></ul></div></details>
+<h3 id=speicherkopf data-t=speicher_ueber hidden>Arbeitsspeicher</h3>
+<p class=hin id=speicherheute hidden></p>
+<h3 id=kettekopf data-t=kette_ueber hidden>Start des Dienstes</h3>
+<ul class=wartungliste id=ketteliste hidden></ul>
 <!-- Versuchssprachen (Nachtrag zu 0.5.0): absichtlich hier, zugeklappt
      und hinter der Fehlersuche. Wer Sprachen fuer den Gottesdienst
      sucht, sucht unter Sprachen und soll dort nur finden, was taugt. -->
@@ -1241,6 +1245,20 @@ const TEXTE={
    grafik_zeile:"Heute höchstens {belegt} von {gesamt} MB belegt "
      +"({voll} %), Auslastung {spitze} % Spitze / {mittel} % mittel, "
      +"{sprachen} Zielsprachen.",
+   kette_ueber:"Start des Dienstes", kette_startet:"Devarenu startet",
+   kette_karte:"Grafikkarte", kette_llama:"Sprachmodell (llama-server)",
+   kette_whisper:"Spracherkennung (Whisper)", kette_bereit:"Bereit",
+   kette_wartet:"wartet", kette_laeuft:"läuft", kette_ok:"ok",
+   kette_entfaellt:"entfällt", kette_neustart:"gescheitert, startet neu",
+   kette_gescheitert:"GESCHEITERT", kette_versuch:"{n}. Start",
+   speicher_ueber:"Arbeitsspeicher",
+   speicher_zeile:"Der Rechner hat {gesamt} MB. Heute waren mindestens "
+     +"{frei} MB verfügbar (um {um}), Swap höchstens {swap} von "
+     +"{swapgesamt} MB belegt.",
+   speicher_ohne_swap:"Der Rechner hat {gesamt} MB und keinen Swap. "
+     +"Heute waren mindestens {frei} MB verfügbar (um {um}).",
+   speicher_knapp:"Das ist weniger, als der Betrieb braucht "
+     +"(rund {noetig} MB).",
    grafik_cpu:"ein Teil lag auf der CPU.",
    grafik_cpu_lang:"Das Sprachmodell liegt nicht ganz auf der "
      +"Grafikkarte. Die Übersetzung läuft weiter, aber deutlich "
@@ -1734,6 +1752,20 @@ const TEXTE={
    grafik_ueber:"Graphics card", grafik_tage:"The last few days",
    grafik_zeile:"Today at most {belegt} of {gesamt} MB used ({voll} %), "
      +"load {spitze} % peak / {mittel} % average, {sprachen} target languages.",
+   kette_ueber:"Service start", kette_startet:"Devarenu is starting",
+   kette_karte:"Graphics card", kette_llama:"Language model (llama-server)",
+   kette_whisper:"Speech recognition (Whisper)", kette_bereit:"Ready",
+   kette_wartet:"waiting", kette_laeuft:"in progress", kette_ok:"ok",
+   kette_entfaellt:"not needed", kette_neustart:"failed, restarting",
+   kette_gescheitert:"FAILED", kette_versuch:"start {n}",
+   speicher_ueber:"Memory",
+   speicher_zeile:"This computer has {gesamt} MB. Today at least {frei} MB "
+     +"were available (at {um}), swap used at most {swap} of "
+     +"{swapgesamt} MB.",
+   speicher_ohne_swap:"This computer has {gesamt} MB and no swap. Today "
+     +"at least {frei} MB were available (at {um}).",
+   speicher_knapp:"That is less than operation needs "
+     +"(about {noetig} MB).",
    grafik_cpu:"part of it was on the CPU.",
    grafik_cpu_lang:"The translation model is not entirely on the "
      +"graphics card. Translation continues, but much more slowly.",
@@ -3648,6 +3680,28 @@ async function lies(){
   let d;
   try{
     const a = await fetch("/api/zustand");
+    if(a.status === 503){
+      // Der Dienst startet gerade (0.6.0, startanzeige.py): er sagt,
+      // an welchem Schritt der Startkette er steht. Das ist keine
+      // Stoerung -- zeigen, wo es steht, und weiterfragen.
+      let s = null;
+      try{ s = await a.json(); }catch(e){}
+      if(s && s.startet){
+        const t = TEXTE[UI];
+        pille.className = "pille hinweis";
+        pille.textContent = t.kette_startet;
+        warnungZeigen(t.kette_startet + ": " + (s.kette||[])
+          .filter(x => x.schritt !== "bereit")
+          .map(x => (t["kette_" + x.schritt] || x.schritt) + " "
+             + (t["kette_" + x.zustand] || x.zustand)
+             + (x.versuch > 1 ? " (" + t.kette_versuch
+                  .split("{n}").join(x.versuch) + ")" : "")
+             + (x.grund && x.zustand !== "entfaellt"
+                  ? " — " + x.grund : ""))
+          .join(" · "), false);
+        return;
+      }
+    }
     if(!a.ok) throw new Error("HTTP " + a.status);
     d = await a.json();
   }catch(e){
@@ -3859,6 +3913,46 @@ async function lies(){
       // Auffaellig auch schon ab 90 Prozent, nicht erst, wenn ein
       // Teil auf der CPU liegt -- dieselbe Schwelle wie der Hinweis.
       grafikheute.classList.toggle("warnung", !!gk.cpu_anteil || voll >= 90);
+    }
+    // Die Startkette (0.6.0): je Schritt Zustand, Dauer und -- wenn
+    // etwas war -- der Grund. Rot, wenn ein Schritt gescheitert ist;
+    // derselbe Fall steht dann auch oben in der Stoerungsansicht.
+    const kette = d.kette || [];
+    kettekopf.hidden = !kette.length;
+    ketteliste.hidden = !kette.length;
+    ketteliste.textContent = "";
+    for(const s of kette){
+      const li = document.createElement("li");
+      const dauer = s.dauer_s != null
+        ? ", " + s.dauer_s.toLocaleString(UI === "en" ? "en" : "de")
+          + " s" : "";
+      const versuch = s.versuch > 1
+        ? ", " + t.kette_versuch.split("{n}").join(s.versuch) : "";
+      li.textContent = (t["kette_" + s.schritt] || s.schritt) + ": "
+        + (t["kette_" + s.zustand] || s.zustand) + dauer + versuch
+        + (s.grund ? " — " + s.grund : "");
+      li.classList.toggle("schwer", s.zustand === "gescheitert"
+        || s.zustand === "neustart");
+      ketteliste.append(li);
+    }
+    // Arbeitsspeicher (0.6.0). Auffaellig, wenn der Rechner weniger
+    // hat, als der Betrieb braucht, oder heute unter einem Zehntel
+    // verfuegbar blieb.
+    const sp = d.speicher;
+    speicherkopf.hidden = !sp;
+    speicherheute.hidden = !sp;
+    if(sp){
+      speicherheute.textContent =
+        (sp.swap_gesamt_mb ? t.speicher_zeile : t.speicher_ohne_swap)
+        .split("{gesamt}").join(sp.gesamt_mb)
+        .split("{frei}").join(sp.verfuegbar_min_mb)
+        .split("{um}").join(sp.um)
+        .split("{swap}").join(sp.swap_belegt_hoechst_mb)
+        .split("{swapgesamt}").join(sp.swap_gesamt_mb)
+        + (sp.reicht ? "" : " " + t.speicher_knapp
+             .split("{noetig}").join(sp.noetig_mb));
+      speicherheute.classList.toggle("warnung", !sp.reicht
+        || sp.verfuegbar_min_mb * 10 < sp.gesamt_mb);
     }
     punktVorbereiten.hidden = !d.kontext_fehlt;
     punktEinrichtung.hidden = !((d.wartung||[]).length || d.update);

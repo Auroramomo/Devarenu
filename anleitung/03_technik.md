@@ -9,6 +9,22 @@ Programmstart.
 
 Prüfen lässt sich das am Pult: **http://10.0.0.1/pult**
 
+Solange der Dienst noch startet, steht dort **„Devarenu startet“** mit
+vier Zeilen: *Grafikkarte*, *Sprachmodell*, *Spracherkennung*,
+*Bereit*. Jede wird grün, wenn sie sich bewiesen hat — die Karte ist
+da, das Sprachmodell rechnet auf ihr und übersetzt einen Probesatz, die
+Erkennung rechnet auf ihr. Danach kommt das Pult von selbst. Im guten
+Fall dauert das wenige Sekunden.
+
+Landet ein Teil auf dem Prozessor, startet der Rechner ihn **von selbst
+neu**, bis zu zweimal; die Seite zeigt dann „gescheitert, startet neu“
+und den Grund. Klappt es auch beim dritten Mal nicht, läuft Devarenu
+trotzdem — aber zu langsam für den Gottesdienst. Dann steht am Pult ein
+**roter Hinweis**, und ein Fehlerbericht geht an den Betreuer. Den
+Rechner einmal ganz aus- und wieder einschalten; hilft das nicht,
+Betreuer anrufen. Wie es beim Start lief, steht jederzeit unter
+*Einrichtung → Fehlersuche → Start des Dienstes*.
+
 ### Läuft es von selbst? *Einrichtung → Autostart*
 
 Dort steht, ob Devarenu als Dienst eingerichtet ist, ob der **Autostart**
@@ -73,9 +89,17 @@ steht dann eine Warnung. Abhilfe: am Zugangspunkt DHCP ausschalten.
 
     bash pruefen.sh
 
-Das geht alles durch: Rechner, Grafikkarte, Netz, Saalnetz, Dienste,
-Sprechtempo, Ton, Reparaturvorrat, Rechner-Einstellungen. Jede Meldung
-sagt, was zu tun ist.
+Das geht alles durch: Rechner, Grafikkarte, Arbeitsspeicher, Netz,
+Saalnetz, Dienste, Sprechtempo, Ton, Reparaturvorrat,
+Rechner-Einstellungen. Jede Meldung sagt, was zu tun ist.
+
+Seit 0.6.0 steht unter *Grafikkarte* auch, **wie viel Arbeitsspeicher
+und Swap** der Rechner hat, wie viel gerade frei ist und welche
+Programme am meisten belegen. Hat er weniger, als der Betrieb braucht
+(rund 8 GB), steht dort ein gelber Hinweis. Wird der Speicher im
+Betrieb doch einmal voll, beendet der Rechner nur das Sprachmodell oder
+nur Devarenu und startet es gleich neu; beim nächsten Start geht ein
+Bericht „Arbeitsspeicher voll“ an den Betreuer.
 
 Zum Verschicken:
 
@@ -254,10 +278,13 @@ auch nicht verdeckt.
 
       sudo nmcli connection modify "Profilname" wifi-sec.psk "neues Passwort"
 
-Der Knopf *Jetzt aus dem Netz aktualisieren* sagt ohne Internet klar
-**Kein Internet** — ob das Wartungs-WLAN nicht verbunden werden konnte,
-die Verbindung nicht ins Internet führt oder der Update-Server nicht
-antwortet. Geändert wird dann nichts.
+Der Knopf *Jetzt aus dem Netz aktualisieren* nimmt seit 0.6.0 **jede
+Verbindung, über die der Update-Server erreichbar ist** — ein Kabel,
+ein von Hand verbundenes WLAN, einen Handy-Hotspot. Erst wenn keine
+davon reicht, verbindet er das Wartungs-WLAN. Ohne Internet sagt er
+klar **Kein Internet** — ob das Wartungs-WLAN nicht verbunden werden
+konnte, die Verbindung nicht ins Internet führt oder der Update-Server
+nicht antwortet. Geändert wird dann nichts.
 
 ## Der Sprachmodell-Server
 

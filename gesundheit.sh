@@ -81,7 +81,11 @@ if [ "${1:-}" = "--vorher" ]; then
 fi
 
 # ------------------------------------------------------------ Dienst
-if ! systemctl is-active --quiet devarenu; then
+# "activating" zaehlt mit (0.6.0): die Startkette laesst systemd den
+# Dienst neu starten, wenn Whisper nicht auf die Karte kam, und
+# dazwischen wartet er auf CUDA. Das ist kein Abbruch.
+if ! systemctl is-active --quiet devarenu \
+   && [ "$(systemctl is-active devarenu 2>/dev/null)" != activating ]; then
   fehl "Der Dienst laeuft nicht."
   exit 1
 fi
@@ -90,14 +94,57 @@ gut "Dienst laeuft"
 # --------------------------------------------------------- Antwortet er?
 # 120 Sekunden: Whisper und die Stimmen brauchen beim ersten Start
 # Zeit. Weniger waere eine Fehlmeldung, mehr eine Geduldsprobe.
+#
+# Seit 0.6.0 antwortet der Server schon WAEHREND des Starts: die
+# Startanzeige sagt auf /api/zustand 503 mit {"startet": true, ...}
+# (startanzeige.py). Das ist noch nicht der Server -- gezaehlt wird nur
+# 200. Bis 0.5.5 genuegte hier jede Antwort; mit der Startanzeige haette
+# das einen Server fuer gesund erklaert, der noch gar nicht geladen
+# hatte, und ein Update, das erst danach scheitert, nie zurueckgerollt.
+#
+# Steht die Startkette (startkette.py), darf es laenger dauern: ein Teil,
+# der auf dem Prozessor gelandet ist, wird bis zu zweimal neu gestartet,
+# jeweils mit bis zu 150 Sekunden Warten auf CUDA. Der schlimmste Fall
+# fuer devarenu: drei Starts zu je hoechstens 150 s Warten und wenigen
+# Sekunden bis zum Ende, dazwischen zweimal 10 s -- rund 500 s; der
+# Server wartet ausserdem bis zu 600 s auf die Pruefung von
+# llama-server. Darum, sobald die Startanzeige antwortet ODER systemd
+# den Dienst gerade startet ("activating" -- waehrend des Wartens auf
+# CUDA lauscht noch niemand): bis zu GESUNDHEIT_START_S (720 s). Was
+# dann noch startet, gilt als nicht gesund.
 ANTWORT=""
-for _ in $(seq 1 60); do
-  ANTWORT="$(curl -s -m 3 "http://127.0.0.1:$PORT/api/zustand" 2>/dev/null)"
-  [ -n "$ANTWORT" ] && break
+STARTET=""
+BEGINN=$(date +%s)
+# GESUNDHEIT_FRIST_S nur fuer Pruefstaende.
+FRIST="${GESUNDHEIT_FRIST_S:-120}"
+while :; do
+  ROH="$(curl -s -m 3 -w '\n%{http_code}' \
+         "http://127.0.0.1:$PORT/api/zustand" 2>/dev/null)"
+  STATUS="$(printf '%s' "$ROH" | tail -n 1)"
+  if [ "$STATUS" = 200 ]; then
+    ANTWORT="$(printf '%s' "$ROH" | sed '$d')"
+    break
+  fi
+  if [ "$STATUS" = 503 ] && printf '%s' "$ROH" | grep -q '"startet"'; then
+    STARTET="$(printf '%s' "$ROH" | sed '$d')"
+    FRIST="${GESUNDHEIT_START_S:-720}"
+  elif [ "$(systemctl is-active devarenu 2>/dev/null)" = activating ]; then
+    FRIST="${GESUNDHEIT_START_S:-720}"
+  fi
+  [ $(( $(date +%s) - BEGINN )) -ge "$FRIST" ] && break
   sleep 2
 done
 if [ -z "$ANTWORT" ]; then
-  fehl "Der Dienst antwortet nach zwei Minuten nicht."
+  if [ -n "$STARTET" ]; then
+    fehl "Der Dienst startet nach $FRIST Sekunden noch immer."
+    # Der Stand der Kette, so wie die Startanzeige ihn meldet: je
+    # Schritt Name und Zustand.
+    printf '%s' "$STARTET" | grep -o '"schritt": *"[a-z]*", *"zustand": *"[a-z]*"' \
+      | sed -e 's/"schritt": *"\([a-z]*\)", *"zustand": *"\([a-z]*\)"/\1 \2/' \
+      | sed 's/^/           /'
+  else
+    fehl "Der Dienst antwortet nach zwei Minuten nicht."
+  fi
   exit 1
 fi
 gut "antwortet"
@@ -150,6 +197,18 @@ if [ -s "$MERKDATEI" ]; then
          - 2>/dev/null)"
 else
   NEU="$(befunde_jetzt | sort)"
+fi
+# Meldet sich die Grafikkarte nicht bei CUDA (startkette_karte), liegt
+# das nicht am Update: die alte Fassung saehe sie genauso wenig, und ein
+# Zurueckrollen holte nur den alten Stand auf denselben Prozessor
+# zurueck. Dann zaehlen die Befunde der Startkette nicht als neu --
+# rot am Pult und im Bericht stehen sie trotzdem. Meldet sich die Karte,
+# und llama-server oder Whisper kommen trotzdem nicht auf sie, kann es
+# am Update liegen; das bleibt ein neuer Fehler.
+if printf '%s\n' "$NEU" | grep -qx 'startkette_karte'; then
+  info "Die Grafikkarte meldet sich nicht bei CUDA -- das liegt nicht am"
+  info "Update und rollt es nicht zurueck. Am Pult steht es rot."
+  NEU="$(printf '%s\n' "$NEU" | grep -v '^startkette_')"
 fi
 if [ -n "$NEU" ]; then
   fehl "Neue Fehler seit dem Update:"

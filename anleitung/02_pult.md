@@ -216,9 +216,14 @@ Die Mail geht erst raus, wenn das Handy wieder Internet hat. Im
 Saalnetz bleibt sie im Postausgang liegen — das ist richtig so und kein
 Fehler.
 
-**Was im Bericht steht:** Fassung, Rechner, Grafikkarte, Systemcheck,
-die Zusammenzählung von `pruefen.sh`, das letzte Update und Meldungen
-ab Warnstufe. **Was nicht darin steht:** Mitschriften, Übersetzungen,
+**Was im Bericht steht:** Fassung, Rechner, Grafikkarte,
+Arbeitsspeicher (wie voll er an den letzten Tagen wurde und welche
+Programme am meisten belegten — nur ihr Name und ihre Größe),
+Systemcheck, die Zusammenzählung von `pruefen.sh`, das letzte Update
+und Meldungen ab Warnstufe seit dem letzten Sabbat. Hat der Rechner den
+Bericht selbst ausgelöst — nach einem Neustart, wenn der Speicher voll
+war oder der Start nicht auf die Grafikkarte kam —, steht ganz oben,
+warum. **Was nicht darin steht:** Mitschriften, Übersetzungen,
 Zuschriften aus dem Saal, Namen aus dem Manuskript, das WLAN-Passwort.
 Nichts davon wird gesammelt und dann entfernt — es wird gar nicht erst
 geholt.

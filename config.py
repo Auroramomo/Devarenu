@@ -421,6 +421,26 @@ STELLENPRUEFUNG_SPRACHEN = {"en", "ru", "uk", "es", "pt", "fa"}
 # nicht kommen.
 STELLEN_NEU_BIS_S = 4.0
 
+# ------------------------------------- Text, den niemand gesagt hat (0.6.0)
+#
+# JEDE Uebersetzung wird gegen ihren Abschnitt gemessen: ist sie laenger
+# als ZUSATZTEXT_FAKTOR x Zeichen des Abschnitts + ZUSATZTEXT_SOCKEL,
+# oder steht ein Zitat darin, das der Abschnitt nicht hat, wird einmal
+# neu uebersetzt, mit Hinweis. Besteht auch die zweite nicht, geht die
+# kuerzere hinaus, und es steht als Warnung im Journal.
+#
+# Anlass: Probe vom 13.11.2026 -- zu einer Stellenangabe von 20 Zeichen
+# schrieb das Modell 16-mal den Vers dazu, 145 bis 479 Zeichen.
+# Gemessen an 2152 Uebersetzungen in sechs Sprachen: die gewoehnlichen
+# sind hoechstens 1,8-mal so lang wie ihr Abschnitt, die erfundenen
+# mindestens 7,2-mal. Die Grenze liegt in der Mitte der Luecke; kein
+# falscher Treffer. Alles Weitere in zusatztext.py.
+#
+# AUSSCHALTEN: ZUSATZTEXT_WACHE = False.
+ZUSATZTEXT_WACHE = True
+ZUSATZTEXT_FAKTOR = 2.0
+ZUSATZTEXT_SOCKEL = 40
+
 # Zahlen, die im Abschnitt als Ziffern stehen und in der Uebersetzung
 # nicht, ins Testprotokoll schreiben. NUR mitschreiben, keine Wirkung
 # auf die Ausgabe: "12 Koerbe" wird zu Recht "twelve baskets". Siehe

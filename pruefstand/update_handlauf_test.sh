@@ -102,7 +102,13 @@ fern_anlegen() {  # $1 Ordner
 baum_hinein() {  # $1 Fernrepo, $2 Quellordner, $3 Fassung, $4 Tag
   local fern="$1"
   find "$fern" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-  ( cd "$2" && git ls-files -z | tar --null -cf - -T - ) | tar -xf - -C "$fern"
+  # Dazu neue, noch nicht verfolgte Dateien, die .gitignore nicht
+  # ausschliesst (0.6.0, wie einspielweg_test.sh seit 0.5.4): vor dem
+  # Commit fehlte sonst etwa startkette.py, und llama_einrichten.py
+  # scheiterte im Pruefstand an einem Import, den es so nie geben wird.
+  # In den alten Baeumen gibt es keine.
+  ( cd "$2" && git ls-files -z --cached --others --exclude-standard \
+      | tar --null -cf - -T - ) | tar -xf - -C "$fern"
   echo "pruef@pruefstand $(cat "$SCHLUESSEL.pub")" > "$fern/schluessel.erlaubt"
   printf '%s\n' "$3" > "$fern/VERSION"
   # Ollama erreicht dieser Stand ueber die Attrappe; ob sie antwortet,

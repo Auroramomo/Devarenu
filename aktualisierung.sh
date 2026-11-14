@@ -235,9 +235,16 @@ elif [ -f "$ORDNER/teile.json" ]; then
   if als_benutzer "$PY_AKTIV" "$ORDNER/teile.py" --pruefen >/dev/null 2>&1; then
     gut "grosse Teile vollstaendig"
   else
-    info "Es fehlen grosse Teile. Stimmen werden aus dem Netz geholt."
+    # Nicht alles aus teile.json ist hier als Datei zu sehen. Was davon
+    # WIRKLICH fehlt, entscheidet teile.py --aus-dem-netz (0.6.0,
+    # wirklich_fehlend): die Teile fuer llama-server holt der Schritt
+    # weiter unten, und eine Ollama-Ablage, die dieser Benutzer nicht
+    # lesen kann, ist kein Fehlen. Bis 0.5.5 stand hier "Es fehlen grosse
+    # Teile", und in Rostock kam die Meldung bei drei Updates
+    # hintereinander, obwohl alles da war.
+    info "Fehlende Stimmen werden aus dem Netz geholt, der Rest geprueft."
     if als_benutzer "$PY_AKTIV" "$ORDNER/teile.py" --aus-dem-netz; then
-      gut "grosse Teile vollstaendig"
+      gut "grosse Teile da, soweit dieser Rechner sie braucht"
     else
       warn "Nicht alle grossen Teile sind da. Das Update laeuft trotzdem"
       warn "durch -- was fehlt, steht danach am Pult unter Fehlersuche."

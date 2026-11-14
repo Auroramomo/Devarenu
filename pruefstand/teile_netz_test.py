@@ -193,6 +193,68 @@ pruefe("Rueckgabe 1", 1, rc)
 pruefe("\"nicht erreichbar\" mit dem echten Grund", True,
        "nicht erreichbar" in aus and "HTTPError" not in aus)
 
+titel("d) \"fehlen grosse Teile\" nur, wenn wirklich etwas fehlt (0.6.0)")
+# Rostock, drei Updates hintereinander: alle Stimmen da, llama-server
+# uebersetzt, die Ablage von Ollama fuer den Dienstbenutzer nicht lesbar.
+# --aus-dem-netz gab trotzdem 1 zurueck (die sechs Ollama-Zeilen aus
+# teile.json), und aktualisierung.sh meldete "Nach dem Update fehlen
+# grosse Teile (Stimmen oder Modell)".
+import os  # noqa: E402
+
+units = ord_ / "units"
+units.mkdir()
+os.environ["DEVARENU_UNIT_ORDNER"] = str(units)
+ollama_zeilen = [e for e in eintraege if e["art"] == "ollama"]
+whisper_zeile = {"art": "whisper", "pfad": "modell.bin", "bytes": 1,
+                 "sha256": "0" * 64}
+llama_zeile = {"art": "llama", "pfad": "llama.tar.gz", "bytes": 1,
+               "sha256": "0" * 64}
+
+
+def lage_stellen(zeilen, ablage_lesbar, unit_da):
+    teile.DATEI.write_text(json.dumps({"teile": zeilen}), encoding="utf-8")
+    o = {"whisper": platte / "whisper", "stimmen": platte / "stimmen",
+         "llama": platte / "llama"}
+    if ablage_lesbar:
+        o["ollama"] = platte / "ollama-leer"
+    teile.orte = lambda: o
+    (units / "devarenu-llama.service").unlink(missing_ok=True)
+    if unit_da:
+        (units / "devarenu-llama.service").write_text("[Unit]\n")
+
+
+lage_stellen(ollama_zeilen, ablage_lesbar=False, unit_da=True)
+rc, aus = mitschreiben(teile.aus_dem_netz)
+pruefe("Rostock (Ablage nicht lesbar, llama-server eingerichtet): "
+       "Rueckgabe 0", 0, rc)
+pruefe("   und es steht da, warum die Ollama-Dateien nicht zaehlen", True,
+       "braucht dieser Rechner nicht mehr" in aus)
+lage_stellen(ollama_zeilen, ablage_lesbar=False, unit_da=False)
+rc, aus = mitschreiben(teile.aus_dem_netz)
+pruefe("Ablage nicht lesbar, noch Ollama: nichts behauptet, Rueckgabe 0",
+       [0, True], [rc, "lassen sich nicht pruefen" in aus])
+lage_stellen(ollama_zeilen, ablage_lesbar=True, unit_da=True)
+pruefe("Ablage lesbar und leer, aber llama-server eingerichtet: 0", 0,
+       mitschreiben(teile.aus_dem_netz)[0])
+lage_stellen(ollama_zeilen, ablage_lesbar=True, unit_da=False)
+rc, aus = mitschreiben(teile.aus_dem_netz)
+pruefe("Ablage lesbar und leer, Ollama uebersetzt noch: das FEHLT, "
+       "Rueckgabe 1", [1, True], [rc, "fehlen unter" in aus])
+lage_stellen([llama_zeile], ablage_lesbar=False, unit_da=False)
+pruefe("nur die Teile fuer llama-server fehlen (holt der llama-Schritt): 0",
+       0, mitschreiben(teile.aus_dem_netz)[0])
+lage_stellen([whisper_zeile] + ollama_zeilen, ablage_lesbar=False,
+             unit_da=True)
+rc, aus = mitschreiben(teile.aus_dem_netz)
+pruefe("fehlt die Spracherkennung, bleibt es bei 1", [1, True],
+       [rc, "Spracherkennung" in aus])
+bau = (Path(__file__).resolve().parent.parent / "aktualisierung.sh") \
+    .read_text(encoding="utf-8")
+pruefe("aktualisierung.sh meldet nur nach Rueckgabe 1 von --aus-dem-netz",
+       True, 'if als_benutzer "$PY_AKTIV" "$ORDNER/teile.py" --aus-dem-netz; '
+             'then\n      gut "grosse Teile da, soweit dieser Rechner sie '
+             'braucht"' in bau)
+
 dienst.shutdown()
 print()
 if FEHLER:

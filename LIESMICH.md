@@ -9,7 +9,7 @@ der Gemeinde: ohne Internet, ohne Konto, ohne laufende Kosten.
 Gemessen im Betrieb: 2,0 Sekunden Verzögerung, kein Nachlaufen über 32
 Minuten.
 
-**Fassung 0.5.5.** Was dazugekommen ist, steht in
+**Fassung 0.6.0.** Was dazugekommen ist, steht in
 [AENDERUNGEN.md](AENDERUNGEN.md). Devarenu läuft zur Zeit in **einer**
 Gemeinde und wird dort erprobt; an weitere Gemeinden geht es erst mit
 Version 1.0.
@@ -36,8 +36,10 @@ Wartungsfenster und Sicherung, gibt es
 jedem eine Kontrolle. Geschrieben für jemanden, der das Projekt nicht
 kennt.
 
-**Voraussetzung:** Linux und eine NVIDIA-Grafikkarte. Ohne Grafikkarte
-läuft alles auf der CPU und ist für den Livebetrieb zu langsam.
+**Voraussetzung:** Linux, eine NVIDIA-Grafikkarte mit 16 GB und
+mindestens 8 GB Arbeitsspeicher (gemessen: Sprachmodell rund 2 GB,
+Devarenu 2,5 GB, dazu Desktop und Pult). Ohne Grafikkarte läuft alles
+auf der CPU und ist für den Livebetrieb zu langsam.
 
 ## Starten
 
@@ -209,8 +211,18 @@ Nachsehen, ob alles steht:
 bash pruefen.sh
 ```
 
-Das geht Grafikkarte, Ollama, Modelle, Dienst, Netz, Tonquelle und
-Zustand durch und sagt bei jedem Fund, was zu tun ist. Es läuft auch,
+Das geht Grafikkarte, Arbeitsspeicher, Ollama, Modelle, Dienst, Netz,
+Tonquelle und Zustand durch und sagt bei jedem Fund, was zu tun ist.
+
+Beim Start beweist jeder Teil, dass er auf der Grafikkarte rechnet
+(`startkette.py`, seit 0.6.0); wer auf dem Prozessor landet, wird von
+systemd neu gestartet, höchstens zweimal. Nachsehen, wie der letzte
+Start lief:
+
+```
+.venv/bin/python startkette.py --stand
+journalctl -b -u devarenu -u devarenu-llama | grep -i startkette
+``` Es läuft auch,
 wenn der Dienst gar nicht steht — dann zeigt es zusätzlich die letzten
 Zeilen aus dem Journal. Gedacht für den Fall, dass jemand anderes vor dem
 Rechner steht: `bash pruefen.sh > bericht.txt 2>&1` und verschicken.

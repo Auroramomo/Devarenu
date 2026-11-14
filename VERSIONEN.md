@@ -4,6 +4,17 @@ Was sich für Gemeinde und Pult geändert hat. Ausführlich:
 `AENDERUNGEN.md`. Hier stehen nur die letzten Fassungen — ältere
 fallen heraus, damit dies ein Blatt bleibt.
 
+**0.6.0 — 14.11.2026**
+
+- **Der Arbeitsspeicher läuft nicht mehr voll** (Sprachmodell 2 statt
+  10 GB). Wird es doch eng, startet nur der betroffene Teil neu.
+- **Beim Einschalten zeigt das Pult, wie weit der Start ist.** Landet
+  ein Teil auf dem Prozessor, startet er von selbst neu, höchstens
+  zweimal; danach ein roter Hinweis.
+- **Ausschalten in Sekunden**, die Aufnahme wird ordentlich geschlossen.
+- **Kein Bibeltext, den niemand gelesen hat.** *Aus dem Netz
+  aktualisieren* nimmt jede Verbindung mit Internet.
+
 **0.5.5 — 13.11.2026**
 
 - **Die Durchsicht prüft das Saalnetz wieder** (Adressvergabe, Namen,
@@ -25,38 +36,16 @@ fallen heraus, damit dies ein Blatt bleibt.
 - Rechnet die Erkennung trotzdem auf dem Prozessor, steht der Grund im
   roten Hinweis am Pult.
 
-**0.5.3 — 29.10.2026**
-
-- **Scheitert die Probe für llama-server, bleibt es bei Ollama** — auch
-  nach dem nächsten Hochfahren. Bis 0.5.2 startete dann llama-server.
-
-**0.5.2 — 18.10.2026**
-
-- **Ton- und Text-Knopf sagen, was sie tun:** *Ton aus* / *Ton an*,
-  *Text aus* / *Text an* — wie *Dunkler* daneben.
-- **Das Pult geht ganz vom Handy**, auch Aufnahmen. Es schützt allein
-  das Pult-Passwort, und das verschwindet nicht mehr von selbst.
-- Das Pult auf Englisch nennt die Sprachen englisch und lädt sich nach
-  einem Update selbst neu. Scheitert ein Update, steht der Grund dort.
-- Russische Abspannsätze werden herausgefiltert wie die deutschen;
-  fehlende Stimmen kommen wieder aus dem Netz.
-
-**0.2.1 bis 0.5.1 — die Anfänge**
+**0.2.1 bis 0.5.3 — die Anfänge**
 
 - Übersetzung in mehrere Sprachen zugleich, Ton und Text auf jedem
   Handy, ohne App, WLAN vom Rechner selbst. Aufnahmen nur nach
   Rückfrage. Update per Stick und aus dem Netz, signiert geprüft.
   GPLv3, DATENSCHUTZ.md, Aufnahme als MP3.
-- Mit 0.4.0 bis 0.4.2: das Pult mit vier Reitern, Spanisch und
-  Portugiesisch, Bibelstellen in der Zählung der Zielsprache, alles
-  vom Stick nach Prüfsumme, zwei Rückmeldeknöpfe für die Zuhörer.
-- Mit 0.4.3 und 0.4.4: sichtbare Umrisse, die Grafikkarte schreibt
-  mit, Bildschirm abdunkeln; der Tonstrom ist erprobt und verworfen.
-- Mit 0.4.5: eine Bedienleiste statt dreier Reihen (Ton, Text,
-  Dunkler, Sprache, Mehr); Georgisch läuft aus Lizenzgründen ohne
-  Stimme.
-- Mit 0.4.6 und 0.5.0: der Bildschirm bleibt von selbst an, die Seite
-  lädt sich nach einem Update selbst neu; Ukrainisch geprüft, Arabisch
-  spricht wieder, Twi als Versuchssprache, Datenschutz unter „Mehr“.
-- Mit 0.5.1: die Sprachwahl am Pult behält alle Zielsprachen; das
-  Schreibtischsymbol beendet den laufenden Dienst nicht mehr.
+- 0.4.x: das Pult mit vier Reitern, Spanisch und Portugiesisch,
+  Bibelstellen in der Zählung der Zielsprache, Rückmeldeknöpfe, eine
+  Bedienleiste, der Bildschirm bleibt an.
+- 0.5.0 bis 0.5.3: Ukrainisch geprüft, Twi als Versuchssprache; das
+  Pult ganz vom Handy, auch auf Englisch; llama-server statt Ollama,
+  Ollama bleibt, wenn die Probe scheitert (0.5.2 und 0.5.3:
+  29.10.2026).

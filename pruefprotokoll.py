@@ -187,6 +187,11 @@ class Protokoll:
                 # als Ziffern stehen. Kein Urteil, nur mitgeschrieben.
                 if e.get("zahlen_fehlen"):
                     ziel["zahlen_fehlen"] = e["zahlen_fehlen"]
+                # Text, den niemand gesagt hat (0.6.0, zusatztext.py):
+                # Grund, Laengen in Zeichen, Dauer des zweiten Versuchs,
+                # Ausgang. Nur Zahlen.
+                if e.get("zusatz"):
+                    ziel["zusatz"] = e["zusatz"]
                 zeile["ziele"].append(ziel)
             with open(self.datei, "a", encoding="utf-8") as f:
                 f.write(json.dumps(zeile, ensure_ascii=False) + "\n")

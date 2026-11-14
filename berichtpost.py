@@ -55,6 +55,8 @@ ANLAESSE = {
     "hand": "am Pult gemeldet",
     "neustart": "Dienst neu gestartet",
     "systemcheck": "Systemcheck meldet FEHLT",
+    "speicher": "Arbeitsspeicher voll (oom-kill)",
+    "startkette": "Startkette gescheitert (nicht auf der Grafikkarte)",
     "update": "Update fehlgeschlagen",
 }
 

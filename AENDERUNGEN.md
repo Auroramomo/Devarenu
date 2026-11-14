@@ -6,10 +6,358 @@ können, was seither dazugekommen ist.
 
 ---
 
+## 0.6.0 — Arbeitsspeicher, ein sauberes Ende, eine Startkette, die sich beweist
+
+*14.11.2026. Anlass: die Berichte aus Rostock vom 12. und 13.11.2026 —
+ein oom-kill, ein Dienst, der beim Herunterfahren 90 Sekunden nicht
+reagiert, zwei falsche Meldungen beim Update, und zweimal (31.10.,
+06.11.) ein Start, der still auf dem Prozessor landete.*
+
+Zur Nummer: nach 0.5.2 sollte keine 0.6 mehr kommen, sondern der
+Testmonat und dann 1.0. Das ist aufgehoben (FAHRPLAN-1.0.md). B8, der
+Monat mit genau der Fassung, die 1.0 werden soll, gilt unverändert.
+
+### Der Arbeitsspeicher
+
+**Rostock, 12.11.2026, 22:07:44:** `devarenu.service` „Failed with
+result 'oom-kill'“, eine Viertelstunde nach einem Neustart, an einem
+Abend, an dem ein Helfer mit mehreren Handys getestet hat. Auf dem
+Rechner läuft nur Devarenu. Wie viel Arbeitsspeicher er hat, wusste
+niemand.
+
+**Gemessen** auf dem Entwicklungsrechner, mit dem Aufruf der Unit
+(llama-server b11962, gemma4 12b, `-ngl 999 -c 16384 -np 4`), Whisper
+large-v3-turbo auf der Karte, vier Zielsprachen mit Stimme, Dateiton
+ohne Pause; nacheinander 0, 1, 3 und 6 Hörer mit Text und Ton, ab
+Minute 10 Sprachwechsel und Neuverbindungen, ab Minute 15 Aufnahme und
+Testprotokoll. Arbeitsspeicher (RSS) in GB:
+
+| | geladen | 1 min | 2 min | 10 min | 20 min | 45 min |
+|---|---|---|---|---|---|---|
+| llama-server bis 0.5.5 | 1,3 | 6,2 | 10,0 | 9,9 | 9,9 | — |
+| llama-server, `--cache-ram 0` | 1,3 | 2,0 | 2,0 | 2,0 | 2,1 | 2,0 |
+| devarenu | 1,3 | 1,8 | 1,8 | 2,2 | 2,4 | 2,5 |
+
+(Bis 0.5.5 gemessen 20 Minuten, mit `--cache-ram 0` 45 Minuten;
+devarenu in beiden Läufen gleich. Höchstwert llama-server bis 0.5.5:
+10,3 GB.)
+
+**llama-server war es.** Er legt die Zwischenstände beantworteter
+Anfragen im Arbeitsspeicher ab, um spätere mit gleichem Anfang schneller
+zu beginnen — in der Vorgabe bis 8192 MiB (`--cache-ram`). Davon waren
+9,0 GB anonymer Speicher; im Journal 681-mal „making room for prompt
+cache entry“. Für Devarenu bringt das nichts: jede Anfrage hat einen
+anderen Abschnitt. Mit `--cache-ram 0` braucht ein Abschnitt Ende zu
+Ende gleich lang (Median 2,10 s gegen 2,12 s, je 235 Abschnitte). Der
+Schalter steht jetzt in `devarenu-llama.service.vorlage`.
+
+**Die Gewichte hält llama-server nicht zusätzlich im Arbeitsspeicher.**
+`--mmap`, `--no-mmap` und `--mlock` heißen in b11962 `--load-mode`. Mit
+jedem Modus (auto, mmap, none, mlock, mmap+mlock) bleiben nach dem
+Laden 1,3 GB; mit mmap steigt die Spitze beim Laden kurz auf 7,5 GB
+Dateipuffer, der wieder freigegeben werden kann. Daran ist nichts zu
+ändern.
+
+**devarenu hat kein Leck.** Es wächst in den ersten zehn Minuten von
+1,3 auf 2,2 GB und danach kaum noch (30 MB in den letzten 25 Minuten).
+Hörer, Sprachwechsel und Neuverbindungen machen keinen sichtbaren
+Unterschied, Aufnahme und Testprotokoll rund 0,1 GB. Weniger
+Speicherbereiche für malloc (`MALLOC_ARENA_MAX=2`) sparten 0,06 GB —
+nicht der Rede wert, nicht eingebaut.
+
+**Offen, nur in Rostock zu klären:** warum es `devarenu.service` traf
+und nicht llama-server, der fast viermal so viel hielt. Entweder hat
+`systemd-oomd` nach Druck entschieden und nicht der Kern nach Größe,
+oder llama-server lag zu dem Zeitpunkt unter devarenu. Das Journal vom
+12.11. sagt es (Befehle im Bericht zu 0.6.0).
+
+**Grenzen in beiden Units**, damit ein wachsender Dienst erst gebremst
+und dann allein neu gestartet wird, statt dass der Kern wählt:
+
+| | gemessen | `MemoryHigh` | `MemoryMax` |
+|---|---|---|---|
+| llama-server, auf der Karte | 0,5 GB in der Kontrollgruppe, 2,2 GB RSS | | |
+| llama-server, auf der CPU | 7,5 GB | 9G | 10G |
+| devarenu | 2,5 GB, auf der CPU 2,8 GB | 5G | 7G |
+
+Die Grenze von llama-server richtet sich nach dem CPU-Fall: nach dem
+dritten gescheiterten Start läuft er so weiter (Startkette, unten). Mit
+4G/6G gemessen wurde er dabei auf 0,3 Token/s ausgebremst und lagerte
+3,4 GB aus; ohne Swap wäre er bei 6G getötet und neu gestartet worden,
+immer wieder. 10G fängt trotzdem den Zwischenspeicher von bis 0.5.5
+(10,3 GB). Kein `OOMScoreAdjust`: auf dem Rechner läuft nichts, das man
+stattdessen opfern wollte.
+
+**Die Speicherwacht** (`speicherwacht.py`) schreibt alle 30 Sekunden
+mit, wie der Grafikwacht: gesamt, verfügbar, Swap, die fünf größten
+Prozesse — nur Name und Größe, nach Namen zusammengezählt, keine
+Befehlszeilen. Eine Zeile je Tag mit dem knappsten Augenblick in
+`ergebnisse/speicher.csv`, der Stand von eben in
+`update/speicher-zuletzt.json`. Im Fehlerbericht neuer Abschnitt
+*Arbeitsspeicher* (sieben Tage wie die Grafikkarte), unter *Rechner*
+steht, wie viel er hat, am Pult unter *Einrichtung → Fehlersuche* der
+Tag.
+
+**Nach einem oom-kill** steht es jetzt im Bericht. `devarenu.service`
+ruft nach jedem Ende `dienst_ende.py` (`ExecStopPost`), das aufschreibt,
+was systemd mitgibt (`SERVICE_RESULT`: success, signal, timeout,
+oom-kill …). Der nächste Start legt bei oom-kill einen Bericht mit
+Anlass **„speicher“** ab, oben der Speicherstand von höchstens 30
+Sekunden davor. Hilfsweise: ist der Zähler `oom_kill` in `/proc/vmstat`
+seit dem letzten Stand gestiegen, auch. Echt nachgestellt mit einer
+Wegwerf-Unit (`MemoryMax=300M`): systemd schrieb „oom-kill (killed,
+KILL)“, `dienst_ende.py` kam an. Nach jedem anderen unsauberen Ende
+steht im Bericht „neustart“ jetzt auch, wie es ausging.
+
+**`pruefen.sh` und Systemcheck** zeigen Arbeitsspeicher und Swap. Hat
+der Rechner weniger als rund 8000 MB (llama-server 2300, devarenu 3000,
+Desktop mit Pult 2000, Kern 700 — die beiden letzten geschätzt), ist
+das ein Hinweis `speicher_knapp`. Die Zahl steht an einer Stelle,
+`speicherwacht.BEDARF_MB`.
+
+### Der Dienst beendet sich sauber
+
+**Rostock, 12.11.2026, 19:15:55:** „State 'stop-sigterm' timed out.
+Killing.“ — und darum beim nächsten Start fast immer „nicht sauber
+beendet“. **Nachgestellt:** ein Handy, das einen Ton angefordert hat
+und nicht mehr liest (Bildschirm aus, aus dem WLAN gegangen). Über
+`lo` verschwindet die ganze Antwort im ersten Sendefenster, und es
+passiert nichts; mit der Segmentgröße einer echten Strecke reagierte
+der Server mit 12 solchen Verbindungen über 100 Sekunden nicht, die
+Marke `dienst-laeuft` blieb liegen. Ohne sie: 0,3 s. uvicorn wartete
+beim Herunterfahren ohne Frist auf jede angefangene Antwort und rief
+erst danach den Abschluss der Anwendung.
+
+Jetzt wartet uvicorn höchstens 3 Sekunden. Der Abschluss schließt, was
+offen ist: Marke weg, **Aufnahme und Testprotokoll zu** (bis 0.5.5
+wurde die Aufnahme beim Herunterfahren gar nicht geschlossen),
+Tonstrom zu. Bleibt der Dienst trotzdem hängen, beendet ihn ein
+Notausgang nach 12 Sekunden — vorher schließt er dasselbe ab und sagt
+es als Warnung. `TimeoutStopSec=30` liegt darüber. Die Tracebacks, die
+uvicorn für jede abgebrochene Antwort schrieb, fallen weg.
+
+### Was beim Update und am Pult falsch gemeldet wurde
+
+**„Nach dem Update fehlen große Teile (Stimmen oder Modell)“** stand
+nach 0.5.3→0.5.4 und 0.5.4→0.5.5 da, obwohl alles da war. `teile.json`
+führt die sechs Dateien des Modells in Ollamas Ablage. Seit llama-server
+übersetzt, braucht sie niemand mehr — und in Rostock darf der
+Dienstbenutzer die Ablage nicht lesen. Also galt sie als fehlend,
+`teile.py --aus-dem-netz` gab 1 zurück. Jetzt zählt nur, was dieser
+Rechner wirklich braucht (`teile.wirklich_fehlend`, aus der Vorarbeit
+übernommen).
+
+**„Kein Internet … eine andere Verbindung gibt es nicht“** beim Knopf
+*Jetzt aus dem Netz aktualisieren*, während `meldung.sh` und
+`aktualisieren.sh` durchgingen. `wartungsfenster.sh` hielt das Netz
+nur für da, wenn NetworkManager wörtlich „connected“ sagt — und das
+sagt er nur nach bestandener eigener Internetprobe (auf CachyOS gegen
+ping.archlinux.org). Drei Wege dahin: die Probe ist direkt nach dem
+Verbinden noch nicht bestanden; ein Filter lässt die Probeadresse
+nicht durch; das Verbinden des Wartungs-WLANs räumt eine von Hand
+hergestellte Verbindung ab. Welcher es in Rostock war, steht im Journal
+von `devarenu-onlineupdate.service`. Jetzt fragt der Knopf den
+Update-Server selbst: antwortet er über die bestehende Verbindung,
+wird sie benutzt und das WLAN nicht angefasst; erst sonst das
+Wartungs-WLAN, bis zu 20 Sekunden lang nachgefragt. Die Sätze sagen,
+was nicht ging.
+
+**Host und X-Forwarded-Host** werden geprüft, bevor sie in QR-Seite
+und Code landen (vorgemerkt bei 0.5.5): nur ein Rechnername oder eine
+Adresse, wahlweise mit Port 1–65535 (`gastgeber_ist_adresse`). Alles
+andere — Schrägstrich, Klammeraffe, Leerzeichen, Listen — ergibt keine
+Adresse.
+
+### Kein Bibeltext, den niemand gelesen hat
+
+**Probe vom 13.11.2026:** zu „Römer 8, ab Vers 28.“ schrieb das Modell
+im ersten Versuch, ohne jeden Hinweis, 16-mal den Vers dazu (spanisch
+261 bis 479 Zeichen, portugiesisch 145). Jetzt wird **jede**
+Übersetzung gegen ihren Abschnitt gemessen (`zusatztext.py`): länger
+als 2,0 × Abschnitt + 40 Zeichen, oder ein Zitat in Anführungszeichen,
+das der Abschnitt nicht hat → einmal neu, mit Hinweis. Besteht auch die
+zweite nicht, geht die kürzere hinaus, als Warnung im Journal — nur mit
+Zahlen. Das gilt auch für eine zweite Übersetzung wegen einer Fehlform
+oder einer Bibelstelle: ein Hinweis darf keinen Text hervorbringen, den
+die erste nicht hatte. Höchstens ein zweiter Aufruf je Abschnitt.
+
+**Die Grenze ist gemessen**, an 2152 Übersetzungen in sechs Sprachen:
+die gewöhnlichen sind höchstens 1,8-mal so lang wie ihr Abschnitt (99
+von 100 höchstens 1,5), die erfundenen 7,2- bis 24-mal. Jede Grenze von
+1,3/20 bis 2,5/40 trifft genau die 16 und keine andere; 2,0/40 liegt in
+der Mitte der Lücke — 44 Zeichen über der längsten gewöhnlichen, 65
+unter der kürzesten erfundenen. Anführungszeichen, die der Abschnitt
+nicht hatte, kamen in keiner gewöhnlichen vor (und auch in keiner der
+erfundenen). **Probe mit dem echten Modell** (26 Abschnitte × 6
+Sprachen × 3 Durchgänge): dreimal schrieb das Modell den Vers wieder
+dazu (132, 443, 132 Zeichen), dreimal bestand der zweite Versuch (33
+Zeichen, Stelle richtig), Kosten 0,24 bis 0,26 s. Über der Grenze ging
+nichts hinaus. Was die Wache nicht findet: einen erfundenen Zusatz,
+der kurz ist. Abschalten: `ZUSATZTEXT_WACHE = False`.
+
+### Die Startkette
+
+Zweimal liefen nach dem Einschalten llama-server und Whisper still auf
+dem Prozessor, weil CUDA noch nicht bereit war. 0.5.4 wartet seitdem
+vor dem Start — ein Zeitpolster, kein Beweis. Und belegt war: ein
+gescheiterter CUDA-Start klebt am Prozess. Jetzt beweist sich jeder
+Schritt selbst (`startkette.py`):
+
+1. **Grafikkarte:** CUDA meldet ein Gerät (`cuda_abwarten.py`, wie
+   bisher; schreibt jetzt auf, was es fand).
+2. **Sprachmodell:** llama-server lauscht, hält laut nvidia-smi
+   Grafikspeicher (mindestens 2 GB, unter seiner PID) und übersetzt
+   einen Probesatz in höchstens 6 Sekunden mit mindestens 20 Token/s.
+   Gemessen: auf der Karte 0,35 s bei 85 Token/s, auf der CPU 5,3 s
+   bei 6,8 Token/s — die Zeit allein trennt das nicht sicher, die Rate
+   schon.
+3. **Spracherkennung:** Whisper geladen und eine Probe auf der Karte
+   gerechnet.
+4. **Bereit:** erst dann antwortet das Pult.
+
+**Der Weg:** Der Server läuft ohne root und kann keine Unit neu starten.
+Er muss es auch nicht. Schritt 2 ist `ExecStartPost` von
+`devarenu-llama.service`: besteht llama-server nicht, endet die Prüfung
+mit 1, systemd wertet den Start als gescheitert, beendet llama-server
+und startet ihn nach 5 Sekunden neu (`Restart=on-failure`) — ein neuer
+Prozess, ein neuer Versuch an CUDA. Schritt 3 ist der Server selbst:
+kommt Whisper nicht auf die Karte, beendet er sich mit Rückgabe 3, und
+`Restart=always` startet einen neuen. Die Wiederholung im selben
+Prozess (0.5.4) konnte den Rostocker Fall nie beheben; im Dienst gibt
+es sie nicht mehr.
+
+**Keine Endlosschleife.** Je Schritt zählt eine Datei die gescheiterten
+Starts (`update/startkette/*.zaehler`). Beim dritten bleibt es beim
+Verhalten bis 0.5.5: läuft auf der CPU, roter Hinweis am Pult,
+Systemcheck-Befund FEHLT (`startkette_llama`, `startkette_whisper`,
+`startkette_karte`), Fehlerbericht mit Anlass „startkette“, Schritt und
+Grund, Warnung im Journal. Ein Erfolg und das endgültige Scheitern
+setzen den Zähler zurück; ein Neustart von Hand bekommt wieder alle
+Versuche.
+
+**Rechner ohne NVIDIA und der Testmodus** starten wie bisher, ohne
+Warten und ohne Neustarts (die Schritte heißen dort „entfällt“). Für
+den Server gilt die Kette nur im Dienst (`DEVARENU_STARTKETTE=1` in der
+Unit): von Hand oder im Prüfstand gestartet beendet er sich nie von
+selbst.
+
+**Während des Starts** lauscht der Server sofort, auf denselben Sockets,
+und zeigt eine Startanzeige („Devarenu startet“, deutsch oder englisch
+nach dem Browser) mit dem Stand jedes Schritts. `/api/zustand` antwortet
+bis dahin 503 mit `{"startet": true, "kette": […]}`, danach mit dem Feld
+`kette` (Schritt, Zustand, Grund, Dauer, Versuch). Das Pult zeigt den
+Stand unter *Einrichtung → Fehlersuche → Start des Dienstes*, einen
+gescheiterten Schritt in der Störungsansicht. Bis 0.5.5 stand während
+des Ladens „Verbindung fehlgeschlagen“ da.
+
+**Wer auf den Server wartet, zählt nur 200.** Der Gesundheitscheck nach
+einem Update (`gesundheit.sh`), `stick_update.sh`, `dienst.sh` und
+`pruefen.sh` fragten mit `curl -s` und nahmen jede Antwort — auch die
+der Startanzeige, die schon die neue Fassung meldet. Ein Update wäre
+für gesund erklärt worden, bevor der Server geladen hatte. Jetzt gilt
+nur 200. Solange die Startanzeige antwortet oder systemd den Dienst
+gerade startet (`activating` — während des Wartens auf CUDA lauscht
+noch niemand), wartet der Check bis zu 720 statt 120 Sekunden, und der
+Dienst gilt nicht als abgebrochen. Durchgerechnet: der schlimmste Fall
+der Kette für devarenu (drei Starts, je bis 150 s Warten auf CUDA, je
+10 s Pause) sind rund 500 s, der Server wartet höchstens 600 s auf die
+Prüfung von llama-server. **Meldet sich die Karte gar nicht**
+(`startkette_karte`), rollt das Update deswegen nicht zurück: die alte
+Fassung säße auf demselben Prozessor. Kommt die Karte, und llama-server
+oder Whisper landen trotzdem auf der CPU, bleibt es ein neuer Fehler.
+`pruefen.sh` sagt während des Starts, wo die Kette steht.
+
+**Im guten Fall dauert der Start nicht länger.** `devarenu.service`
+steht nicht mehr `After=devarenu-llama.service` — beide laden
+nebeneinander wie bisher, der Server wartet nur auf das Ergebnis der
+Prüfung. Auf dem Entwicklungsrechner, echt, mit Benutzer-Units nach den
+Vorlagen: Pult erreichbar nach 5,6 s (Karte 0,3 s, Sprachmodell 2,4 s,
+Spracherkennung 1,6 s, bereit 4,5 s). Mit `CUDA_VISIBLE_DEVICES=` für
+llama-server: zwei Neustarts, nach 43 s Pult mit rotem Hinweis. Für
+Whisper: zwei Neustarts, nach 49 s. Jede Stufe schreibt ihre Dauer ins
+Journal.
+
+**Eine Quelle der Wahrheit.** Die Probe beim Update
+(`llama_einrichten.probe`) ruft dieselbe Prüfung wie der Start
+(`startkette.llama_pruefen`); den eigenen Probesatz gibt es nicht mehr.
+Ob `--list-devices` eine Karte nennt, entscheidet überall
+`cuda_abwarten.geraete_in`. **Behoben:** `programm_pruefen` suchte das
+Wort „CUDA“ irgendwo in der Ausgabe — und fand es auch in „failed to
+initialize CUDA“. Der Fehlschlag zählte als Erfolg.
+
+`TimeoutStartSec` von llama-server steigt auf 420 s (Warten auf CUDA
+bis 150 s, Laden bis 150 s, Probesatz bis 60 s, eine Minute Luft);
+`llama_einrichten.py` wartet beim Neustart entsprechend und nennt den
+Grund der Startprüfung. Die Prüfung zählt ihren Versuch gleich zu
+Beginn: bricht systemd einen Start ab, ehe sie fertig ist, zählt er
+trotzdem — sonst startete `Restart=on-failure` ohne Ende neu.
+
+**Der Server wartet nur auf eine Prüfung, die wirklich läuft:** die
+installierte Unit ruft sie auf, und systemd startet llama-server gerade.
+Gefunden beim Durchrechnen des Updates von 0.5.5: `aktualisierung.sh`
+startet devarenu neu und prüft die Gesundheit, **bevor**
+`llama_einrichten.py` die Unit von llama-server neu schreibt. Bis dahin
+läuft llama-server mit der Unit von 0.5.5, ohne Prüfung. Der Server
+hätte bis zur Frist auf ein Ergebnis gewartet, das nie kommt, den
+Schritt „gescheitert“ genannt, und der neue Befund hätte das gute
+Update zurückgerollt. Jetzt heißt der Schritt dann „entfällt“, mit
+Grund; nach dem Neustart von llama-server durch `llama_einrichten.py`
+steht dort sein Ergebnis.
+
+**Ein Handy, das während des Starts den QR-Code scannt**, bekommt auf
+`/` die Startanzeige und danach von selbst die Hörerseite. Ob der
+Server da ist, fragt sie an `/api/sprachen` — dem Weg der Hörerseite,
+auch mit Pult-Passwort offen. Gefunden vor dem Commit: zuerst fragte sie
+`/api/zustand`, und das beantwortet der Server einem Handy bei gesetztem
+Pult-Passwort mit 401; die Seite hätte nie gewechselt
+(`startanzeige_test.mjs`). Eine schon offene Hörerseite verbindet ihren
+Strom von selbst neu, in wachsendem Abstand bis 15 Sekunden.
+
+### Aus der Vorarbeit übernommen (Stash vom 01.11.)
+
+Übernommen, angepasst: `teile.wirklich_fehlend` und
+`teile.llama_eingerichtet`; im Fehlerbericht der Abschnitt *Anlass*,
+`bauen(anlass_zeilen, mit_pruefen)` statt des Austauschs von
+`_pruefen_zusammen` (zwei gleichzeitige Abrufe sahen den Tausch des
+anderen), das Journal bis vor den letzten Sabbat (mindestens acht Tage,
+bisher zwei) und `devarenu-llama` unter den Diensten im Journal; die
+Texte der Befunde *Whisper auf der CPU* und *llama-server nicht auf der
+Karte*, jetzt aus der Startkette gespeist. **Nicht übernommen:** Pause
+im Fenster, Update-Sperre, atomares Schreiben der Units und der übrige
+Rückstand.
+
+### Das Update von 0.5.5
+
+schreibt beide Units neu: `devarenu.service` über `aktualisierung.sh`
+(Stoppfrist, `ExecStopPost`, Speichergrenzen, Startkette, ohne `After=`
+auf llama-server), `devarenu-llama.service` über `llama_einrichten.py`
+(`--cache-ram 0`, `ExecStartPost`, Speichergrenzen, ohne `Before=`) —
+mit Neustart und Probe wie bei jedem Umbau der Unit. Der Systemcheck
+vergleicht jetzt auch `ExecStartPost` und `ExecStopPost`.
+
+### Prüfstände
+
+Neu: `speicherwacht_test.py`, `abschalten_test.py`,
+`zusatztext_test.py`, `startkette_test.py` (jeder Schritt scheitert
+einmal, mehrmals, dauerhaft; ohne NVIDIA; Testmodus; Zähler
+zurückgesetzt; ein echter Server mit `DEVARENU_STARTKETTE=1`, der sich
+zweimal beendet und beim dritten Mal läuft), `kette_pult_test.mjs`
+(Pult während des Starts und danach, deutsch und englisch),
+`startanzeige_test.mjs` (das Handy wechselt von selbst, auch mit
+Pult-Passwort). Erweitert:
+`teile_netz_test.py`, `online_test.sh`, `qrseite_test.py`,
+`llama_einrichten_test.py` (0.5.5 → 0.6.0), `gesundheit_pult_test.sh`
+(Startanzeige ist nicht der Server), `einspielweg_test.sh` (auch von
+v0.5.4 und v0.5.5 aus). `llama_systemd_test.py` legt in
+seiner Kopie die Marke TESTMODUS: seine Units laufen unter dem
+Benutzer-systemd und sähen dort die echte Karte.
+
+---
+
 ## 0.5.5 — Die Durchsicht sieht das Saalnetz wieder
 
-*In Arbeit, begonnen am 12.11.2026. Anlass: wieder Verbindungsprobleme
-im Saal, und die Durchsicht sagte dazu nichts.*
+*13.11.2026. Anlass: wieder Verbindungsprobleme im Saal, und die
+Durchsicht sagte dazu nichts.*
 
 **`pruefen.sh` hat den Abschnitt „Saalnetz“ seit 0.2.12 auf keinem
 Rechner ausgeführt.** Er hing an `config.NETZ_ROUTER`, und das gibt es
@@ -442,7 +790,7 @@ danach grün. `einspielweg_test.sh` spielt jetzt auch von v0.5.2 aus ein.
 
 ## 0.5.2 — Lesbarer Code, ehrliche Prüfstände, Liegengebliebenes
 
-*18.10.2026. Danach kommt keine 0.6, sondern ein Testmonat in Rostock
+*29.10.2026. Danach kommt keine 0.6, sondern ein Testmonat in Rostock
 und dann 1.0. Alles hier wird im Testmonat mitgeprüft.*
 
 ### Für alle

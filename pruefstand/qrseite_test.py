@@ -84,6 +84,40 @@ pruefe("keine Fassung ist eine Kopie der deutschen", [], fremd)
 pruefe("ungeprueft ist als solches vermerkt", ("de",), qr_texte.GEPRUEFT)
 
 
+print("\n\033[1m== 1b) Host und X-Forwarded-Host: nur Name oder Adresse "
+      "mit Port (0.6.0)\033[0m")
+# Kennt der Rechner keine Saaladresse, nimmt hoereradresse() als Letztes,
+# womit der Aufrufer gekommen ist -- zwei Kopfzeilen, die er selbst
+# schickt, und die auf der Seite und im Code am Beamer landen. Bis 0.5.5
+# ungeprueft. Der Zweig selbst laesst sich hier nicht anfahren (dieser
+# Rechner HAT eine Adresse); geprueft wird die Regel und dass der Zweig
+# sie fragt.
+import server  # noqa: E402
+
+for gut in ("devarenu", "devarenu.lan", "10.0.0.1", "10.0.0.1:8000",
+            "tunnel-7.beispiel.invalid", "tunnel.beispiel.invalid:443",
+            "[fd00::1]", "[fd00::1]:8000", "a.b-c.d"):
+    pruefe(f"gilt: {gut}", True, server.gastgeber_ist_adresse(gut))
+for schlecht in ("", " ", "boese.invalid/pfad", "boese.invalid/@10.0.0.1",
+                 # Ein Klammeraffe davor (Anmeldename im Host-Kopf).
+                 "nutzer" + "@" + "boese.invalid", "a.invalid, b.invalid",
+                 "a.invalid b.invalid", 'a"><script>', "a.invalid:",
+                 "a.invalid:0", "a.invalid:70000", "a.invalid:80:80",
+                 "a.invalid:8o", "-a.invalid", "a..invalid", "a.invalid.",
+                 "[fd00::1", "[fd00::1]x", "[10.0.0.1]", "[fd00::1]:",
+                 "a.invalid?x=1", "a.invalid#x", "a_b.invalid",
+                 "x" * 300, "ä.invalid", None):
+    pruefe(f"gilt nicht: {str(schlecht)[:40]!r}", False,
+           server.gastgeber_ist_adresse(schlecht))
+quelltext = (WURZEL / "server.py").read_text(encoding="utf-8")
+zweig = quelltext.split("def hoereradresse(request=None):")[1] \
+    .split("@app.get(\"/qr\")")[0]
+pruefe("hoereradresse() fragt die Regel, bevor es die Adresse baut", True,
+       zweig.index("gastgeber_ist_adresse(gastgeber)")
+       < zweig.index('adresse = f"{schema}://{gastgeber}/"'))
+pruefe("und laesst als Schema nur http und https zu", True,
+       'schema not in ("http", "https")' in zweig)
+
 print("\n\033[1m== 2) Die Seite, vom Server geholt\033[0m")
 ARBEIT = Path(tempfile.mkdtemp(prefix="devarenu-qr-"))
 lauf = None

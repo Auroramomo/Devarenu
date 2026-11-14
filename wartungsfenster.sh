@@ -438,6 +438,82 @@ internet_fehlt() {
   return 1
 }
 
+# Kommt dieser Rechner an den Update-Server? DER VERSUCH entscheidet
+# (0.6.0), nicht mehr, was NetworkManager von der Verbindung haelt.
+#
+# In Rostock meldete der Knopf am 12./13.11.2026 "Kein Internet ... eine
+# andere Verbindung gibt es nicht", waehrend der Rechner Internet hatte:
+# meldung.sh ging durch, aktualisieren.sh im Terminal lief. Der Satz
+# kam aus EINER Zeile -- netz_steht verlangte von "nmcli -t -f STATE
+# general" wortgleich "connected". NetworkManager sagt das nur, wenn
+# SEINE EIGENE Internetprobe bestanden ist; unter Arch und CachyOS ist
+# das ein Abruf von http://ping.archlinux.org/nm-check.txt
+# (/usr/lib/NetworkManager/conf.d/20-connectivity.conf). Sonst heisst
+# der Zustand "connected (site only)" oder "connected (local only)" --
+# und das ist er in drei Lagen, in denen der Update-Server sehr wohl
+# erreichbar ist:
+#
+#   * gleich nach "nmcli connection up": die Probe laeuft erst an, und
+#     gefragt wurde bisher genau einmal, sofort;
+#   * in einem WLAN, das diese eine Adresse nicht durchlaesst oder
+#     umleitet (Gaestenetz mit Filter);
+#   * wenn "connection up" fuer das Wartungs-WLAN scheitert und dabei
+#     die Verbindung abraeumt, die der Helfer eben von Hand hergestellt
+#     hat -- ein WLAN-Geraet traegt nur eine Verbindung.
+#
+# Welche der drei es in Rostock war, steht dort im Journal von
+# devarenu-onlineupdate.service. Hier ist es gleich: gefragt wird der
+# Server, von dem das Update kommt.
+CURL="${DEVARENU_CURL:-curl}"
+
+# Die Adresse, an der sich Erreichbarkeit zeigt: der Rechner, von dem
+# aktualisieren.sh holt. Leer, wenn es keine gibt (kein git, kein
+# https) -- dann gilt weiter die Auskunft von NetworkManager.
+probe_adresse() {
+  if [ -n "${DEVARENU_UPDATE_PROBE:-}" ]; then
+    printf '%s\n' "$DEVARENU_UPDATE_PROBE"; return 0
+  fi
+  # Nur das eigene Repo, nicht eines darueber: ein Pruefstand in einem
+  # Unterordner faende sonst den echten Update-Server.
+  [ "$(git -C "$ORDNER" rev-parse --show-toplevel 2>/dev/null)" = "$ORDNER" ] \
+    || return 0
+  git -C "$ORDNER" remote get-url origin 2>/dev/null \
+    | sed -n 's|^\(https\{0,1\}://[^/]*\)/.*|\1/|p' | head -1
+}
+
+# 0, wenn der Update-Server antwortet. JEDE HTTP-Antwort zaehlt -- auch
+# ein 404 kommt von einem Server, den man erreicht hat. Ohne Adresse
+# oder ohne curl: die Auskunft von NetworkManager, wie bis 0.5.5.
+internet_erreichbar() {
+  local adresse
+  adresse="$(probe_adresse)"
+  if [ -n "$adresse" ] && command -v "$CURL" >/dev/null 2>&1; then
+    $CURL -s -o /dev/null -m 8 "$adresse" >/dev/null 2>&1
+    return $?
+  fi
+  netz_steht && ! internet_fehlt
+}
+
+# Wie internet_erreichbar, aber mit Geduld: bis zu $1 Sekunden, alle
+# zwei. Nach "connection up" braucht DHCP einen Augenblick.
+internet_abwarten() {
+  local bis=$(( $(date +%s) + ${1:-20} ))
+  while :; do
+    internet_erreichbar && return 0
+    [ "$(date +%s)" -ge "$bis" ] && return 1
+    sleep "${DEVARENU_PROBE_TAKT:-2}"
+  done
+}
+
+# Steht ueberhaupt irgendeine Verbindung, mit oder ohne Internet?
+# "connected", "connected (site only)", "connected (local only)".
+irgendein_netz() {
+  case "$($NMCLI -t -f STATE general 2>/dev/null | head -1)" in
+    connected*) return 0 ;;
+  esac
+  return 1
+}
+
 # Seit dem 28.10.2026 geht der Knopf auch vom Handy. Der Satz in
 # online-lauf.json ist das Einzige, was dort ankommt -- er sagt darum
 # "Kein Internet" und verweist auf nichts, was nur am Rechner ginge.
@@ -474,39 +550,62 @@ jetzt_laufen() {
       && gut "Fenster-Timer angehalten"
   fi
 
-  # Das WLAN. Erst das eingetragene Profil; gibt es keines oder laesst
-  # es sich nicht verbinden, wird genommen, was steht -- ein
-  # Handy-Hotspot zum Beispiel, den der Helfer eben verbunden hat.
+  # Das Netz (0.6.0). ERST nachsehen, ob der Update-Server schon
+  # erreichbar ist -- ueber welche Verbindung auch immer: das
+  # Wartungs-WLAN, einen Hotspot, den der Helfer eben verbunden hat,
+  # ein Kabel. Dann wird sie benutzt und nichts angefasst.
+  #
+  # Nur wenn nicht, kommt das eingetragene Wartungs-WLAN dran. Bis 0.5.5
+  # war es umgekehrt: erst "connection up" fuer das Profil -- und das
+  # raeumt eine von Hand hergestellte WLAN-Verbindung ab, ob es selbst
+  # gelingt oder nicht.
+  #
   # Getrennt wird am Ende nur, was WIR verbunden haben.
-  local wir_verbanden=nein
+  local wir_verbanden=nein profil_versucht=nein
   lauf_schreiben laeuft netz "Verbindung wird hergestellt"
-  if [ -n "$PROFIL" ] \
-     && ! $NMCLI -t -f NAME connection show --active 2>/dev/null \
-          | grep -qxF "$PROFIL"; then
-    if $NMCLI connection up "$PROFIL" >/dev/null 2>&1; then
-      gut "$PROFIL verbunden"
-      wir_verbanden=ja
-    else
-      warn "$PROFIL liess sich nicht verbinden."
-    fi
-  fi
-  if ! netz_steht; then
-    warn "Kein Netz und damit kein Internet. Es gibt nichts zu holen."
-    lauf_schreiben gescheitert netz \
-      "$KEIN_INTERNET Das Wartungs-WLAN liess sich nicht verbinden, und eine andere Verbindung gibt es nicht. Es wurde nichts geaendert."
-    [ "$timer_war_an" = ja ] && $SYSTEMCTL start devarenu-fenster.timer >/dev/null 2>&1
-    return 1
-  fi
-  if internet_fehlt; then
-    warn "Verbunden, aber ohne Internet. Es gibt nichts zu holen."
-    lauf_schreiben gescheitert netz \
-      "$KEIN_INTERNET Eine Verbindung steht, sie fuehrt aber nicht ins Internet. Es wurde nichts geaendert."
-    [ "$wir_verbanden" = ja ] && trennen
-    [ "$timer_war_an" = ja ] && $SYSTEMCTL start devarenu-fenster.timer >/dev/null 2>&1
-    return 1
-  fi
-  if [ "$wir_verbanden" = nein ]; then
+  if internet_erreichbar; then
+    gut "Der Update-Server ist erreichbar."
     info "Die bestehende Verbindung wird benutzt und bleibt stehen."
+  else
+    if [ -n "$PROFIL" ] \
+       && ! $NMCLI -t -f NAME connection show --active 2>/dev/null \
+            | grep -qxF "$PROFIL"; then
+      profil_versucht=ja
+      if $NMCLI connection up "$PROFIL" >/dev/null 2>&1; then
+        gut "$PROFIL verbunden"
+        wir_verbanden=ja
+      else
+        warn "$PROFIL liess sich nicht verbinden."
+      fi
+    fi
+    if ! internet_abwarten "${DEVARENU_PROBE_FRIST:-20}"; then
+      # Was am Pult steht, sagt, WAS versucht wurde -- der Satz von
+      # 0.5.5 behauptete in jedem Fall, es gebe keine andere Verbindung.
+      local satz
+      if ! irgendein_netz; then
+        if [ -z "$PROFIL" ]; then
+          satz="Es steht keine Verbindung, und ein Wartungs-WLAN ist nicht eingetragen."
+        elif [ "$wir_verbanden" = ja ]; then
+          satz="Das Wartungs-WLAN wurde verbunden, die Verbindung steht aber nicht."
+        else
+          satz="Es steht keine Verbindung, und das Wartungs-WLAN liess sich nicht verbinden."
+        fi
+      elif [ "$profil_versucht" = ja ] && [ "$wir_verbanden" = nein ]; then
+        satz="Der Update-Server ist ueber die bestehende Verbindung nicht erreichbar, und das Wartungs-WLAN liess sich nicht verbinden."
+      else
+        satz="Eine Verbindung steht, der Update-Server ist darueber aber nicht erreichbar."
+      fi
+      warn "Der Update-Server ist nicht erreichbar. Es gibt nichts zu holen."
+      info "$satz"
+      lauf_schreiben gescheitert netz \
+        "$KEIN_INTERNET $satz Es wurde nichts geaendert."
+      [ "$wir_verbanden" = ja ] && trennen
+      [ "$timer_war_an" = ja ] && $SYSTEMCTL start devarenu-fenster.timer >/dev/null 2>&1
+      return 1
+    fi
+    if [ "$wir_verbanden" = nein ]; then
+      info "Die bestehende Verbindung wird benutzt und bleibt stehen."
+    fi
   fi
 
   mkdir -p "$ABLAGE"; chmod 711 "$ABLAGE" 2>/dev/null || true

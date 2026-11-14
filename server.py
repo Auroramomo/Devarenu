@@ -58,6 +58,16 @@ import sprachwache
 import drossel
 import pultschutz
 import grafikwacht
+import speicherwacht
+import dienst_ende
+import zusatztext
+import startkette
+import startanzeige
+
+# Mit dieser Rueckgabe beendet sich der Server, wenn Whisper nicht auf die
+# Grafikkarte kommt und die Startkette einen neuen Prozess verlangt
+# (startkette.py). Restart=always in der Unit startet ihn neu.
+STARTKETTE_RUECKGABE = 3
 import whisper_laden
 import rueckmeldung
 import qr_texte
@@ -761,6 +771,7 @@ class Werk:
                                 download_root=str(config.MODELL_ORDNER))
 
         geraet, rechenart = config.WHISPER_DEVICE, config.WHISPER_COMPUTE
+        kette_beginn = time.monotonic()
         # Der Testmodus (nur auf einem Rechner OHNE NVIDIA-Karte und nur
         # mit der Marke TESTMODUS). Er tauscht das Modell gegen ein
         # kleines auf der CPU -- damit der Weg pruefbar ist, nicht die
@@ -792,32 +803,84 @@ class Werk:
             if modell is not None:
                 geht, fehler = grafikkarte.probe(modell)
                 if geht:
+                    startkette.schreiben(
+                        "whisper", startkette.ENTFAELLT,
+                        tm_grund if tm_an else "config.py stellt die CPU ein",
+                        time.monotonic() - kette_beginn, pid=os.getpid())
                     return modell, f"{geraet} ({rechenart})"
                 grund = fehler
             print("\n" + "=" * 62)
             print("WHISPER RECHNET NICHT")
             print(f"  {grund}")
             print("=" * 62 + "\n")
+            startkette.schreiben(
+                "whisper", startkette.GESCHEITERT,
+                whisper_laden.grund_kuerzen(grund),
+                time.monotonic() - kette_beginn, pid=os.getpid())
             return modell, f"cpu ({rechenart}), fehlerhaft"
 
-        if whisper_laden.karte_ausgeblendet():
-            # Pruefstaende: CUDA_VISIBLE_DEVICES leer, die Karte gehoert
-            # dem Entwickler. Ein Versuch wie bisher, aber keine
-            # Wiederholung: die waere 45 s Warten auf etwas, das nicht
-            # kommen soll.
+        # Die Startkette (0.6.0, startkette.py). Im Dienst gilt: EIN
+        # Versuch je Prozess. Scheitert er, beendet sich der Prozess,
+        # und systemd startet einen neuen -- denn belegt ist, dass ein
+        # gescheiterter CUDA-Start am Prozess klebt; die Wiederholung im
+        # selben Prozess (0.5.4) konnte den Rostocker Fall nie beheben.
+        # Erst der dritte gescheiterte Start faellt auf die CPU zurueck.
+        kette = startkette.gilt_im_server()
+        versuch = startkette.fehlstarts("whisper") + 1 if kette else 1
+        startkette.schreiben("whisper", startkette.LAEUFT, "", None,
+                             pid=os.getpid(), versuch=versuch)
+        if kette or whisper_laden.karte_ausgeblendet():
+            # Ohne Kette nur in Pruefstaenden: CUDA_VISIBLE_DEVICES
+            # leer, die Karte gehoert dem Entwickler. Ein Versuch wie
+            # bisher, aber keine Wiederholung: die waere 45 s Warten auf
+            # etwas, das nicht kommen soll.
             versuche = 0
         else:
             versuche = None                 # aus config
         modell, gruende = whisper_laden.mit_wiederholung(
             laden, grafikkarte.probe, geraet, rechenart,
             melden=lambda satz: print(warnung(satz)), versuche=versuche)
+        dauer = time.monotonic() - kette_beginn
         if modell is not None:
             if gruende:
                 print(f"Whisper rechnet auf der Karte, im {len(gruende) + 1}. "
                       f"Versuch.")
+            startkette.zaehler_zuruecksetzen("whisper")
+            startkette.schreiben("whisper", startkette.OK, "", dauer,
+                                 pid=os.getpid(), versuch=versuch)
+            print(f"Startkette: Whisper auf der Karte geladen und geprueft "
+                  f"nach {dauer:.1f} s ({versuch}. Start).")
             return modell, f"{geraet} ({rechenart})"
 
         grund = gruende[-1]
+        if kette:
+            neu_starten, n = startkette.nach_fehlschlag("whisper", grund)
+            if neu_starten:
+                startkette.schreiben("whisper", startkette.NEUSTART, grund,
+                                     dauer, pid=os.getpid(), versuch=n)
+                print(warnung(
+                    f"Startkette: Whisper kommt nicht auf die Grafikkarte "
+                    f"({n}. von {startkette.VERSUCHE} Starts, nach "
+                    f"{dauer:.1f} s): {grund.rstrip('. ')}. Der Dienst "
+                    f"beendet sich und wird neu gestartet."), flush=True)
+                sys.exit(STARTKETTE_RUECKGABE)
+            print(warnung(
+                f"Startkette: Whisper kommt auch beim {n}. Start nicht auf "
+                f"die Grafikkarte: {grund.rstrip('. ')}. Es bleibt bei "
+                f"der CPU."), flush=True)
+            startkette.schreiben("whisper", startkette.GESCHEITERT, grund,
+                                 dauer, pid=os.getpid(), versuch=n)
+        elif whisper_laden.karte_ausgeblendet():
+            startkette.schreiben(
+                "whisper", startkette.ENTFAELLT,
+                "die Karte ist ausgeblendet (CUDA_VISIBLE_DEVICES leer)",
+                dauer, pid=os.getpid())
+        else:
+            # Von Hand gestartet, die Karte sollte da sein und ist es
+            # nicht: gescheitert, aber ohne Neustart -- den gibt es nur
+            # im Dienst.
+            startkette.schreiben("whisper", startkette.GESCHEITERT, grund,
+                                 dauer, pid=os.getpid())
         self.rueckfall_grund = grund
         # Klebt der Fehlschlag an diesem Prozess? Gemessen: hat CUDA hier
         # einmal "kein Geraet" gesagt, bleibt es dabei. Sieht ein frischer
@@ -1289,11 +1352,24 @@ class Werk:
             system += ("\n\nWortwahlvorgaben fuer einzelne Fachbegriffe. Sie "
                        "sagen nichts ueber Satzbau oder Betonung.\n" + gtext)
         t = self._modell_fragen(system, text)
+        # Text, den niemand gesagt hat (0.6.0, zusatztext.py): deutlich
+        # laenger als der Abschnitt, oder ein Zitat, das dort nicht
+        # steht. Zuerst, vor allem anderen -- ein erfundener Bibeltext
+        # ist der schwerste Fehler, den eine Uebersetzung hier machen
+        # kann. Der Abschnitt gilt danach als "schon einmal neu
+        # uebersetzt": hoechstens ein zweiter Aufruf je Abschnitt und
+        # Sprache.
+        t, zusatz = self.zusatztext_abweisen(text, sprache, system, t)
         # Bekannte Fehlformen (config.FEHLFORMEN): einmal neu, mit
         # Hinweis; bleibt sie, geht es trotzdem hinaus -- ersetzt wird
         # nie. Ohne passenden Glossartreffer kostet das nichts.
         fehl = fehlformen_finden(treffer, t, sprache)
-        if fehl:
+        if fehl and zusatz:
+            print(f"        Fehlform {sprache}: "
+                  f"{', '.join(f['gefunden'] for f in fehl)} -- nicht neu "
+                  f"uebersetzt, dieser Abschnitt wurde schon einmal neu "
+                  f"uebersetzt. Gesendet wie sie ist.")
+        elif fehl:
             print(f"        Fehlform {sprache}: "
                   f"{', '.join(f['gefunden'] for f in fehl)} -- "
                   f"noch einmal mit Hinweis")
@@ -1308,7 +1384,15 @@ class Werk:
                     hinweis += f" Die Formen: {zu[0]['formen']}"
                 for f in zu:
                     hinweis += (f"\n  Nicht {f['falsch']} -- {f['grund']}.")
+            vor_dem_hinweis = t
             t = self._modell_fragen(system + hinweis, text)
+            # Auch die zweite wird bewacht: ein Hinweis darf keinen
+            # Text hervorbringen, den die erste nicht hatte.
+            if zusatztext.an() and zusatztext.grund(text, t):
+                print(f"        Zusatztext {sprache}: die zweite "
+                      f"Uebersetzung (Fehlform) hat {len(t)} Zeichen fuer "
+                      f"{len(text)} -- es bleibt bei der ersten.")
+                t = vor_dem_hinweis
             for f in fehlformen_finden(treffer, t, sprache):
                 print(warnung(f"Fehlform {sprache} blieb nach dem zweiten "
                               f"Versuch: {f['gefunden']} ({f['glossar']} "
@@ -1334,14 +1418,67 @@ class Werk:
             for q in offen:
                 print(f"        Zaehlung {sprache}: {q} blieb, wie es war "
                       f"-- das Modell hat umformuliert.")
-        befund = {"stellen": [], "zahlen_fehlen": []}
+        befund = {"stellen": [], "zahlen_fehlen": [], "zusatz": zusatz}
         t, befund["stellen"] = self.stellen_nachpruefen(
             text, sprache, system, t, stellen_um, trenner or ",",
-            neu_bis=neu_bis, schon_neu=bool(fehl), glossartreffer=treffer)
+            neu_bis=neu_bis, schon_neu=bool(fehl) or bool(zusatz),
+            glossartreffer=treffer)
         if getattr(config, "ZAHLEN_MITSCHREIBEN", False):
             befund["zahlen_fehlen"] = stellenpruefung.zahlen_die_fehlen(
                 text, t)
         return t, befund
+
+    def zusatztext_abweisen(self, text, sprache, system, erste):
+        """Steht in der Uebersetzung Text, den niemand gesagt hat?
+        (0.6.0) Zurueck: (Uebersetzung, Fund oder None).
+
+        Grenze und Messung in zusatztext.py. Besteht die erste nicht:
+        EINMAL neu, mit Hinweis. Besteht die zweite, gilt sie. Besteht
+        auch sie nicht, geht die KUERZERE hinaus.
+
+        Anders als die Stellenpruefung fragt das hier nicht, ob der
+        Abschnitt schon hinterherhaengt: ein erfundener Vers von 400
+        Zeichen kostet die Stimme eine halbe Minute, der zweite Aufruf
+        eine halbe Sekunde.
+
+        Im Fund und im Journal stehen nur Zahlen. Die Zeile, wenn auch
+        der zweite Versuch nicht besteht, ist eine WARNUNG und kommt
+        damit in den Fehlerbericht -- darum kein Wort aus der Predigt
+        darin, auch nicht die Stelle."""
+        if not zusatztext.an():
+            return erste, None
+        gefunden = zusatztext.grund(text, erste)
+        if not gefunden:
+            return erste, None
+        beginn = time.perf_counter()
+        zweite = ""
+        try:
+            zweite = self._modell_fragen(
+                system + zusatztext.hinweis_bauen(gefunden), text)
+        except Exception as e:
+            print(f"        Zusatztext {sprache}: zweiter Versuch "
+                  f"gescheitert ({str(e)[:60]})")
+        dauer = time.perf_counter() - beginn
+        fund = {"grund": gefunden, "abschnitt_z": len(text),
+                "grenze_z": zusatztext.grenze_zeichen(text),
+                "erste_z": len(erste), "zweite_z": len(zweite),
+                "dauer_s": round(dauer, 3)}
+        zeile = (f"Zusatztext {sprache} ({gefunden}): {len(erste)} Zeichen "
+                 f"fuer einen Abschnitt von {len(text)} (Grenze "
+                 f"{fund['grenze_z']})")
+        if zweite and not zusatztext.grund(text, zweite):
+            fund["ausgang"] = "behoben"
+            print(f"        {zeile} -- neu uebersetzt in {dauer:.2f}s: "
+                  f"{len(zweite)} Zeichen.")
+            return zweite, fund
+        t = zusatztext.kuerzere(erste, zweite)
+        fund["ausgang"] = ("blieb_zweite" if t is zweite and zweite
+                           else "blieb_erste")
+        print(warnung(
+            f"{zeile} -- auch der zweite Versuch besteht nicht "
+            f"({len(zweite)} Zeichen). Gesendet wird die kuerzere "
+            f"({len(t)} Zeichen)."))
+        return t, fund
 
     def stellen_nachpruefen(self, text, sprache, system, erste,
                             stellen_um, trenner, neu_bis=None,
@@ -1398,9 +1535,15 @@ class Werk:
                 print(f"        Stelle {sprache}: zweiter Versuch "
                       f"gescheitert ({str(e)[:60]})")
             dauer = time.perf_counter() - beginn
+            # Seit 0.6.0 auch: die zweite darf keinen Text enthalten,
+            # den niemand gesagt hat (zusatztext.py). Eine Stelle, die
+            # stimmt, mit einem Vers dahinter, den keiner gelesen hat,
+            # ist schlechter als die erste.
             if (zweite and not stellenpruefung.fehlende_angaben(soll, zweite)
                     and not fehlformen_finden(glossartreffer, zweite,
-                                              sprache)):
+                                              sprache)
+                    and not (zusatztext.an()
+                             and zusatztext.grund(text, zweite))):
                 t, ausgang = zweite, "behoben"
             else:
                 ausgang = "blieb"
@@ -1681,7 +1824,9 @@ class Werk:
                 # Was die Nachpruefung gefunden hat (0.5.5), fuer das
                 # Testprotokoll. Leer ist der Normalfall.
                 "stellen": befund.get("stellen", []),
-                "zahlen_fehlen": befund.get("zahlen_fehlen", [])}
+                "zahlen_fehlen": befund.get("zahlen_fehlen", []),
+                # Text, den niemand gesagt hat (0.6.0): nur Zahlen.
+                "zusatz": befund.get("zusatz")}
 
 
 # ================================================================
@@ -2606,16 +2751,19 @@ class PortBelegt(OSError):
     statt des Hinweises auf den laufenden Dienst."""
 
 
-def starten_auf(app, port):
-    """Startet den Server auf Port 8000 und, wenn moeglich, auch auf 80.
+def sockets_oeffnen(port):
+    """Die horchenden Sockets: Port 8000 und, wenn moeglich, auch 80.
 
     Port 80 braucht unter tausend das Recht dazu. Der Server laeuft
     trotzdem als gewoehnlicher Benutzer: die Unit gibt ihm
     CAP_NET_BIND_SERVICE. Wo das fehlt -- auf dem Entwicklungsrechner,
     beim Start von Hand --, laeuft er auf 8000 weiter und sagt es.
     Abbrechen waere falsch: Port 80 ist eine Bequemlichkeit fuer die
-    Zuhoerer, keine Bedingung fuer den Gottesdienst."""
-    import uvicorn
+    Zuhoerer, keine Bedingung fuer den Gottesdienst.
+
+    Seit 0.6.0 getrennt vom Start von uvicorn und ganz am Anfang von
+    main(): auf diesen Sockets antwortet zuerst die Startanzeige
+    (startanzeige.py), bis Whisper und die Stimmen geladen sind."""
     haupt = sockel(port)
     if haupt is None:
         raise PortBelegt(f"Port {port} ist belegt")
@@ -2633,9 +2781,156 @@ def starten_auf(app, port):
                   f"{port}. Handys muessen dann die Portnummer mittippen.")
             print("  Dem Dienst fehlt CAP_NET_BIND_SERVICE, oder der Port")
             print("  ist belegt. Siehe AUFSTELLEN.md.")
+    return sockets
 
-    kfg = uvicorn.Config(app, log_level="warning")
-    uvicorn.Server(kfg).run(sockets=sockets)
+
+def port_belegt_melden(port):
+    """Der Hauptport ist vergeben: sagen, was zu tun ist, und mit 1
+    enden -- start.sh und systemd sollen sehen, dass dieser Start nichts
+    geworden ist."""
+    print(f"\nPort {port} ist belegt. Laeuft der Dienst schon?")
+    print("  systemctl status devarenu")
+    print(f"Anderen Port nehmen: server.py --port {port + 1}")
+    sys.exit(1)
+
+
+def starten_auf(app, sockets):
+    """Startet uvicorn auf den schon horchenden Sockets."""
+    import logging
+    import uvicorn
+
+    class Bedienung(uvicorn.Server):
+        """uvicorn, das beim ersten Signal den Notausgang stellt."""
+
+        def handle_exit(self, sig, frame):
+            notausgang_stellen()
+            super().handle_exit(sig, frame)
+
+    class OhneAbgebrocheneAntworten(logging.Filter):
+        """Laeuft die Frist beim Herunterfahren ab, bricht uvicorn die
+        haengenden Antworten ab und schreibt fuer JEDE einen Traceback
+        ("Exception in ASGI application", CancelledError). Das ist dann
+        kein Fehler, sondern das Erwartete -- eine Zeile sagt es
+        ("Cancel N running task(s) ..."), sechzig Zeilen je Handy
+        sagen nicht mehr."""
+
+        def filter(self, record):
+            fehler = record.exc_info[1] if record.exc_info else None
+            return not isinstance(fehler, asyncio.CancelledError)
+
+    logging.getLogger("uvicorn.error").addFilter(OhneAbgebrocheneAntworten())
+    kfg = uvicorn.Config(app, log_level="warning",
+                         timeout_graceful_shutdown=abschalt_warten_s())
+    Bedienung(kfg).run(sockets=sockets)
+
+
+# ------------------------------------------------------------ Abschalten
+#
+# Rostock, 12.11.2026 19:15:55: "State 'stop-sigterm' timed out.
+# Killing." -- der Dienst reagierte 90 s nicht auf SIGTERM, und beim
+# naechsten Start hiess es darum fast jedes Mal "nicht sauber beendet".
+#
+# NACHGESTELLT (0.6.0): Ein Handy fordert einen Ton an und liest nicht
+# mehr -- Bildschirm aus, aus dem WLAN gegangen. Die Antwort haengt
+# halb geschickt in der Leitung. uvicorn wartet beim Herunterfahren auf
+# jede angefangene Antwort, OHNE Frist, und ruft erst danach den
+# Abschluss der Anwendung; dort erst wurde die Marke "dienst-laeuft"
+# entfernt. Gemessen: 12 solche Verbindungen, ueber 100 s keine
+# Reaktion, die Marke blieb liegen, und der Server uebersetzte dabei
+# munter weiter. Ohne solche Verbindung: 0,3 s.
+#
+# SEITDEM
+#   1. uvicorn wartet hoechstens ABSCHALT_WARTEN_S auf angefangene
+#      Antworten. Wer in drei Sekunden nicht fertig liest, liest nicht.
+#   2. Der Abschluss schliesst, was offen ist: Marke weg, Aufnahme und
+#      Testprotokoll zu, Tonstrom zu (dienst_abschliessen).
+#   3. Der Notausgang: bleibt der Dienst trotzdem haengen -- eine
+#      Ereignisschleife, die steht, etwas, das hier niemand bedacht
+#      hat --, schliesst ein eigener Faden nach ABSCHALT_NOTAUSGANG_S
+#      dasselbe ab und beendet den Prozess. Mit einer Warnung im
+#      Journal, damit es nicht still passiert.
+#   TimeoutStopSec in der Unit liegt darueber (30 s).
+
+ABSCHALT_WARTEN_S = 3.0
+ABSCHALT_NOTAUSGANG_S = 12.0
+# Hat der Abschluss begonnen (die Aufnahme schreibt noch aus), bekommt
+# er nach dem Notausgang noch so lange.
+ABSCHALT_NACHFRIST_S = 12.0
+
+_abschluss = {"tun": None, "begonnen": False, "notausgang": False,
+              "schloss": threading.Lock(), "fertig": threading.Event()}
+
+
+def _sekunden(name, vorgabe):
+    try:
+        return float(os.environ.get(name, "") or vorgabe)
+    except ValueError:
+        return float(vorgabe)
+
+
+def abschalt_warten_s():
+    """So lange wartet uvicorn auf angefangene Antworten. Fuer den
+    Pruefstand: DEVARENU_ABSCHALT_WARTEN=nie ist das Verhalten bis
+    0.5.5 (ohne Frist) -- daran zeigt sich der Notausgang."""
+    if os.environ.get("DEVARENU_ABSCHALT_WARTEN", "") == "nie":
+        return None
+    return _sekunden("DEVARENU_ABSCHALT_WARTEN", ABSCHALT_WARTEN_S)
+
+
+def abschluss_anmelden(tun):
+    """tun() schliesst, was dieser Server offen hat. Es laeuft einmal:
+    im Abschluss der Anwendung oder, wenn der ausbleibt, im
+    Notausgang."""
+    _abschluss["tun"] = tun
+
+
+def dienst_abschliessen(anlass):
+    """Schliesst, was offen ist -- einmal, wer auch immer zuerst kommt.
+    False, wenn es schon ein anderer tut oder getan hat."""
+    with _abschluss["schloss"]:
+        if _abschluss["begonnen"]:
+            return False
+        _abschluss["begonnen"] = True
+    beginn = time.monotonic()
+    try:
+        if _abschluss["tun"] is not None:
+            _abschluss["tun"]()
+    except Exception as e:
+        print(warnung(f"Abschalten: beim Schliessen ging etwas schief "
+                      f"({type(e).__name__}: {str(e)[:80]})"), flush=True)
+    print(f"Dienst beendet sich ({anlass}): geschlossen in "
+          f"{time.monotonic() - beginn:.1f} s.", flush=True)
+    _abschluss["fertig"].set()
+    return True
+
+
+def notausgang_stellen():
+    """Beim ersten Signal: ein Faden, der den Prozess nach einer festen
+    Frist beendet, falls er dann noch lebt. Im guten Fall ist der
+    Prozess laengst weg, und der Faden mit ihm."""
+    if _abschluss["notausgang"]:
+        return
+    _abschluss["notausgang"] = True
+    frist = _sekunden("DEVARENU_ABSCHALT_NOTAUSGANG", ABSCHALT_NOTAUSGANG_S)
+
+    def notausgang():
+        time.sleep(frist)
+        print(warnung(
+            f"Abschalten: {frist:.0f} s nach dem Signal laeuft der Dienst "
+            f"noch -- er schliesst jetzt selbst ab und beendet sich "
+            f"(Notausgang). Abschluss der Anwendung "
+            f"{'hatte begonnen' if _abschluss['begonnen'] else 'kam nie'}."),
+            flush=True)
+        # In einem eigenen Faden: haengt das Schliessen selbst (ein
+        # Schloss, das die stehende Schleife haelt), endet der Prozess
+        # trotzdem.
+        threading.Thread(target=dienst_abschliessen, args=("Notausgang",),
+                         daemon=True).start()
+        _abschluss["fertig"].wait(ABSCHALT_NACHFRIST_S)
+        os._exit(0)
+
+    threading.Thread(target=notausgang, daemon=True,
+                     name="notausgang").start()
 
 
 def rate_waehlen(geraet, wunsch=None, kanaele=1):
@@ -4283,20 +4578,17 @@ def app_bauen(lauf, basis, port=8000, tonquelle=None, kanalscan=None):
     # interessant.
     LAEUFT_MARKE = config.BASIS / "update" / "dienst-laeuft"
 
-    def bericht_ablegen(anlass):
+    def bericht_ablegen(anlass, anlass_zeilen=None):
         """Baut einen Bericht und reiht ihn ein. Faengt alles.
 
-        Ein Bericht ueber einen Fehler darf nie selbst einer werden."""
+        Ein Bericht ueber einen Fehler darf nie selbst einer werden.
+        anlass_zeilen (0.6.0) stehen im Bericht ganz oben: was ihn
+        ausgeloest hat."""
         try:
             import fehlerbericht as fb
             # pruefen.sh dauert Minuten und gehoert nicht in einen
             # Lauf, der beim Hochfahren nebenher passiert.
-            vorher = fb._pruefen_zusammen
-            fb._pruefen_zusammen = lambda: ["(uebersprungen)"]
-            try:
-                text = fb.bauen()
-            finally:
-                fb._pruefen_zusammen = vorher
+            text = fb.bauen(anlass_zeilen=anlass_zeilen, mit_pruefen=False)
             pfad = lauf.berichte.einreihen(anlass, text)
             if pfad:
                 print(f"Fehlerbericht vorgemerkt ({anlass}): {pfad.name}")
@@ -4304,21 +4596,72 @@ def app_bauen(lauf, basis, port=8000, tonquelle=None, kanalscan=None):
             print(f"Fehlerbericht liess sich nicht ablegen: {str(e)[:70]}")
 
     def bericht_beim_start():
-        """Zwei Anlaesse, beide beim Hochfahren zu erkennen."""
+        """Drei Anlaesse, alle beim Hochfahren zu erkennen.
+
+        Seit 0.6.0 mit dem GRUND: was systemd ueber das letzte Ende des
+        Dienstes aufgeschrieben hat (dienst_ende.py), und ob der Kern
+        seit dem letzten Speicherstand wegen vollem Arbeitsspeicher
+        getoetet hat (speicherwacht.py). Nach einem oom-kill heisst der
+        Anlass "speicher", und der Stand von hoechstens 30 s davor
+        steht oben im Bericht."""
         try:
             unsauber = LAEUFT_MARKE.exists()
             LAEUFT_MARKE.parent.mkdir(parents=True, exist_ok=True)
             LAEUFT_MARKE.write_text(time.strftime("%Y-%m-%d %H:%M:%S"),
                                     encoding="utf-8")
-            if unsauber:
+            ende = dienst_ende.lesen_und_loeschen(LAEUFT_MARKE.parent)
+            davor = speicherwacht.stand_vom_letzten_lauf()
+            getoetet = speicherwacht.kern_hat_getoetet(
+                davor, speicherwacht.stand())
+            laut_systemd = (ende or {}).get("ergebnis") == "oom-kill"
+            if laut_systemd or (unsauber and getoetet):
+                zeilen = ["Der Dienst ist beendet worden, weil der "
+                          "Arbeitsspeicher voll war (oom-kill)."]
+                if ende:
+                    zeilen.append("Ende laut systemd: "
+                                  + dienst_ende.als_zeile(ende))
+                if getoetet:
+                    zeilen.append("Der Kern hat seit dem letzten Stand "
+                                  "mindestens einen Prozess getoetet.")
+                zeilen.append("Letzter Stand davor:")
+                zeilen += ["  " + z
+                           for z in speicherwacht.stand_als_zeilen(davor)]
+                print(warnung("Der Dienst ist beim letzten Mal wegen vollem "
+                              "Arbeitsspeicher beendet worden (oom-kill). "
+                              + " | ".join(
+                                  speicherwacht.stand_als_zeilen(davor))))
+                bericht_ablegen("speicher", zeilen)
+            elif unsauber:
+                wie = dienst_ende.als_zeile(ende)
                 print(warnung("Der Dienst ist beim letzten Mal nicht "
-                              "sauber beendet worden."))
-                bericht_ablegen("neustart")
+                              "sauber beendet worden"
+                              + (f" ({wie})." if wie else ".")))
+                bericht_ablegen("neustart", [
+                    "Der Dienst ist beim letzten Mal nicht sauber beendet "
+                    "worden.",
+                    "Ende laut systemd: " + (wie or "nichts aufgeschrieben "
+                                             "(Strom weg oder hart "
+                                             "ausgeschaltet)")])
+        except Exception:
+            pass
+        # Die Startkette ist endgueltig gescheitert (0.6.0): ein eigener
+        # Bericht mit Schritt und Grund, statt des allgemeinen
+        # "Systemcheck meldet FEHLT" -- dort stuende derselbe Befund
+        # zwischen Autologin und WLAN.
+        kette_fehl = []
+        try:
+            kette_fehl = startkette.gescheiterte(kette_stand()[:-1])
+            if kette_fehl:
+                bericht_ablegen("startkette", [
+                    "Die Startkette ist gescheitert. Der Dienst laeuft, "
+                    "aber nicht auf der Grafikkarte."]
+                    + startkette.als_zeilen(kette_stand()))
         except Exception:
             pass
         try:
             schwer = [b for b in systemcheck.pruefen()
-                      if b.schwere == systemcheck.FEHLT]
+                      if b.schwere == systemcheck.FEHLT
+                      and not b.kennung.startswith("startkette_")]
             if schwer:
                 bericht_ablegen("systemcheck")
         except Exception:
@@ -4447,23 +4790,44 @@ def app_bauen(lauf, basis, port=8000, tonquelle=None, kanalscan=None):
         bericht_beim_start()
         spendenkonto_pruefen()
         huete = asyncio.create_task(aufnahme_huetten())
+        abschluss_anmelden(offenes_schliessen)
         yield
         huete.cancel()
         aufgabe.cancel()
-        # Der Aufseher ist ein Daemon-Thread und wuerde auch so mit dem
-        # Prozess enden. Ihm hier Bescheid zu sagen erspart beim Neustart
-        # des Dienstes den halben Takt, in dem er noch einmal nachsieht.
+        dienst_abschliessen("Signal")
+
+    def offenes_schliessen():
+        """Was dieser Server offen hat, in der Reihenfolge, in der es
+        zaehlt (0.6.0, siehe "Abschalten" bei starten_auf).
+
+        Die Marke zuerst: sie sagt dem naechsten Start nur, ob der
+        Dienst sein Ende noch mitbekommen hat. Dann die Aufnahme -- bis
+        0.5.5 wurde sie hier gar nicht geschlossen, der Koder verlor
+        mit dem Prozess, was er noch nicht ausgeschrieben hatte."""
         try:
             LAEUFT_MARKE.unlink(missing_ok=True)
         except OSError:
             pass
-        if tonquelle is not None:
-            tonquelle.beenden()
+        lauf.laeuft = False
+        if lauf.mitschnitt.laeuft:
+            e = lauf.mitschnitt.beenden("dienst_beendet")
+            if e:
+                print(f"Aufnahme beendet (Dienst beendet sich): "
+                      f"{e['datei']}, {e['minuten']} min", flush=True)
+        if lauf.pruefprotokoll.lage():
+            lauf.pruefprotokoll.beenden()
+        speicherwacht.anhalten()
         # Der Scan haelt womoeglich gerade ein fremdes Geraet offen.
         # Ohne Warten: beim Herunterfahren wird niemand mehr bedient,
         # und der Strom geht mit dem Prozess ohnehin zu.
         if kanalscan is not None and kanalscan.laeuft:
             kanalscan.stoppen(warten=False)
+        if tonquelle is not None:
+            # Erst dem Aufseher Bescheid sagen, sonst macht er den
+            # Strom gleich wieder auf. Dann den Strom schliessen; das
+            # wartet hoechstens 3 s auf den Treiber.
+            tonquelle.beenden()
+            tonquelle.anhalten()
 
     app = FastAPI(title=f"Devarenu {config.VERSION}", lifespan=lebenszyklus)
 
@@ -5330,6 +5694,15 @@ def app_bauen(lauf, basis, port=8000, tonquelle=None, kanalscan=None):
             b = sprachmodell_befund()
             if b and b["kennung"] not in schon:
                 dazu.append(b)
+            # Die Startkette, wie sie JETZT dasteht (0.6.0): gibt
+            # llama-server erst nach dem Start des Servers auf, steht
+            # es trotzdem rot am Pult.
+            for k in systemcheck.startkette_befunde(kette_stand()[:-1]):
+                if k.kennung not in schon:
+                    dazu.append({"kennung": k.kennung, "schwer": True,
+                                 "wartung": False, "laie": False,
+                                 "was": k.was, "was_en": k.was_en,
+                                 "tun": k.tun, "tun_en": k.tun_en})
             return lauf.befunde + dazu
         except Exception:
             return lauf.befunde
@@ -5429,6 +5802,13 @@ def app_bauen(lauf, basis, port=8000, tonquelle=None, kanalscan=None):
                 # Wie voll die Grafikkarte heute wurde. None, wenn es
                 # keine gibt oder nvidia-smi fehlt.
                 "grafik": grafikwacht.heute(),
+                # Der Arbeitsspeicher heute: wie viel der Rechner hat
+                # und wie knapp es wurde (0.6.0). None ohne /proc.
+                "speicher": speicherwacht.heute(),
+                # Die Startkette (0.6.0): je Schritt Zustand, Grund und
+                # Dauer. Das Pult zeigt sie in der Einrichtung, und rot,
+                # wenn ein Schritt gescheitert ist.
+                "kette": kette_stand(),
                 "letzte": list(lauf.letzte)[-8:]}
 
     @app.post("/api/steuerung/{was}")
@@ -5822,6 +6202,14 @@ def app_bauen(lauf, basis, port=8000, tonquelle=None, kanalscan=None):
                 or request.url.netloc
             schema = (request.headers.get("x-forwarded-proto")
                       or ("https" if weiter else request.url.scheme))
+            # Beides schickt der Aufrufer, und es landet auf der Seite
+            # und im Code am Beamer. Seit 0.6.0 nur, was wie ein
+            # Rechnername oder eine Adresse mit Port aussieht -- sonst
+            # gibt es keine Adresse, statt einer, die jemand
+            # hineingeschrieben hat.
+            if not gastgeber_ist_adresse(gastgeber) \
+                    or schema not in ("http", "https"):
+                return ""
             adresse = f"{schema}://{gastgeber}/"
         else:
             return ""
@@ -6049,18 +6437,9 @@ def app_bauen(lauf, basis, port=8000, tonquelle=None, kanalscan=None):
         keine."""
         import fehlerbericht as fb
         try:
-            if schnell:
-                # pruefen.sh dauert Minuten. Vom Handy aus, im Saal,
-                # will niemand so lange warten.
-                alt = fb._pruefen_zusammen
-                fb._pruefen_zusammen = lambda: ["(uebersprungen, "
-                                                "siehe pruefen.sh)"]
-                try:
-                    text = fb.bauen()
-                finally:
-                    fb._pruefen_zusammen = alt
-            else:
-                text = fb.bauen()
+            # pruefen.sh dauert Minuten. Vom Handy aus, im Saal, will
+            # niemand so lange warten.
+            text = fb.bauen(mit_pruefen=not schnell)
         except Exception as e:
             text = (f"Devarenu -- Fehlerbericht\n\nDer Bericht liess "
                     f"sich nicht erzeugen: {type(e).__name__}\n")
@@ -6593,6 +6972,8 @@ def app_bauen(lauf, basis, port=8000, tonquelle=None, kanalscan=None):
     # die Quelle in lauf.ziele stehen, wenn sie dort angehakt war.
     grafikwacht.anwerfen(lambda: lauf.laeuft,
                          lambda: len(lauf.sprachen) - 1)
+    # Der Arbeitsspeicher, alle 30 s, auch in einer Pause (0.6.0).
+    speicherwacht.anwerfen()
 
     try:
         systemnachricht()
@@ -6692,6 +7073,127 @@ def logo_datenadresse(basis):
 
 # ================================================================
 
+# ------------------------------------------------------- Die Startkette
+#
+# startkette.py beschreibt sie. Hier steht, was der Server dazu tut:
+# er wartet auf die Pruefung von llama-server, setzt den letzten Schritt
+# ("bereit") und reicht den Stand an Startanzeige und Pult.
+
+KETTE = {"seit": time.monotonic(), "bereit": None}
+
+
+def kette_stand():
+    """Alle Schritte fuer /api/zustand und die Startanzeige: Schritt,
+    Zustand, Grund, Dauer. Gelesen aus den Dateien der Kette -- auch
+    spaeter noch: startet llama-server im Betrieb neu, steht hier seine
+    neue Pruefung."""
+    schritte = startkette.stand()
+    schritte.append(dict(KETTE["bereit"] or {
+        "schritt": "bereit", "zustand": startkette.WARTET, "grund": "",
+        "dauer_s": None}))
+    return schritte
+
+
+def llama_schritt_abwarten(frist=600.0):
+    """Wartet, bis die Startpruefung von llama-server entschieden ist.
+
+    Sie laeuft als ExecStartPost von devarenu-llama.service
+    (startkette.py llama) und startet llama-server notfalls neu; hier
+    wird nur ihr Ergebnis gelesen. Nur im Dienst und nur, wo es die
+    Unit gibt -- sonst sofort weiter, wie bis 0.5.5.
+
+    GEWARTET WIRD NUR, WENN WIRKLICH GEPRUEFT WIRD: die installierte
+    Unit ruft die Pruefung auf, und systemd startet sie gerade
+    ("activating", auch zwischen zwei Versuchen). Laeuft llama-server
+    schon, ohne dass fuer seinen Prozess ein Ergebnis da ist, wurde er
+    ohne Pruefung gestartet -- so beim Update von 0.5.5: aktualisierung.sh
+    startet devarenu neu und prueft die Gesundheit, BEVOR
+    llama_einrichten.py die Unit von llama-server neu schreibt. Bis zur
+    Korrektur am 14.11.2026 wartete der Server dann bis zur Frist auf
+    ein Ergebnis, das nie kam, nannte den Schritt "gescheitert", und der
+    neue Befund haette das Update zurueckgerollt.
+
+    600 s: drei Starts von llama-server mit je bis zu 150 s Warten auf
+    CUDA, dem Laden und der Pruefung, realistisch rund 400 s. Wer dann
+    noch nicht entschieden hat, haengt, und das Pult soll trotzdem
+    kommen und es sagen."""
+    if not startkette.gilt_im_server() or not startkette.llama_unit_da():
+        return None
+    frist = float(os.environ.get("DEVARENU_KETTE_LLAMA_FRIST", frist))
+    beginn = time.monotonic()
+    gemeldet = False
+    while True:
+        d = startkette.lesen("llama")
+        if d and d.get("zustand") in (startkette.OK, startkette.GESCHEITERT,
+                                      startkette.ENTFAELLT):
+            return d
+        grund = ""
+        if not startkette.llama_unit_prueft_sich():
+            grund = ("die installierte Unit von llama-server prueft sich "
+                     "nicht (Fassung vor 0.6.0); das Update schreibt sie neu")
+        else:
+            lage = startkette.llama_unit_zustand()
+            offen = d and d.get("zustand") in (startkette.LAEUFT,
+                                               startkette.NEUSTART)
+            if lage == "active" and not offen:
+                grund = ("llama-server laeuft schon, ohne Startpruefung "
+                         "fuer diesen Prozess")
+            elif lage not in ("active", "activating", "reloading"):
+                grund = f"devarenu-llama.service laeuft nicht ({lage or '?'})"
+        if grund:
+            print(f"Startkette: llama-server wird nicht abgewartet -- "
+                  f"{grund}.", flush=True)
+            return startkette.schreiben("llama", startkette.ENTFAELLT, grund,
+                                        time.monotonic() - beginn,
+                                        pid=os.getpid())
+        if time.monotonic() - beginn >= frist:
+            print(warnung(
+                f"Startkette: die Pruefung von llama-server ist nach "
+                f"{frist:.0f} s nicht entschieden "
+                f"({(d or {}).get('zustand') or 'kein Stand'}). Der Server "
+                f"startet trotzdem."), flush=True)
+            startkette.schreiben(
+                "llama", startkette.GESCHEITERT,
+                f"nach {frist:.0f} s nicht entschieden",
+                time.monotonic() - beginn, pid=os.getpid())
+            return d
+        if not gemeldet:
+            print("Startkette: warte auf die Pruefung von llama-server ...",
+                  flush=True)
+            gemeldet = True
+        time.sleep(1.0)
+
+
+def kette_abschliessen():
+    """Setzt den letzten Schritt: bereit, oder gescheitert mit dem
+    Schritt, an dem es lag. Eine Zeile ins Journal, mit der Dauer jeder
+    Stufe; im Fehlerfall als Warnung. Zurueck die gescheiterten
+    Schritte."""
+    schritte = startkette.stand()
+    fehl = startkette.gescheiterte(schritte)
+    dauer = time.monotonic() - KETTE["seit"]
+    zeiten = "; ".join(
+        f"{startkette.BESCHRIFTUNG[s['schritt']][0]} {s['zustand']}"
+        + (f" {s['dauer_s']} s" if s.get("dauer_s") is not None else "")
+        for s in schritte)
+    if fehl:
+        woran = "; ".join(
+            f"{startkette.BESCHRIFTUNG[s['schritt']][0]}: "
+            f"{s.get('grund') or 'ohne Grund'}" for s in fehl)
+        KETTE["bereit"] = {"schritt": "bereit",
+                           "zustand": startkette.GESCHEITERT,
+                           "grund": woran[:300], "dauer_s": round(dauer, 1)}
+        print(warnung(f"Startkette GESCHEITERT nach {dauer:.1f} s -- "
+                      f"{woran}. Der Dienst laeuft, aber nicht so, wie er "
+                      f"soll. ({zeiten})"), flush=True)
+    else:
+        KETTE["bereit"] = {"schritt": "bereit", "zustand": startkette.OK,
+                           "grund": "", "dauer_s": round(dauer, 1)}
+        print(f"Startkette: bereit nach {dauer:.1f} s ({zeiten}).",
+              flush=True)
+    return fehl
+
+
 def sprachmodell_abwarten(frist=90.0):
     """Wartet, bis ein Sprachmodell-Server mit Modell antwortet.
 
@@ -6736,6 +7238,51 @@ def sprachmodell_abwarten(frist=90.0):
                   f"({sprachmodell.beschreiben(lage)}) ...")
             gemeldet = True
         time.sleep(1.0)
+
+
+_RECHNERNAME = re.compile(
+    r"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$")
+
+
+def gastgeber_ist_adresse(gastgeber):
+    """Ist das ein Rechnername oder eine Adresse, wahlweise mit Port --
+    und sonst nichts?
+
+    Fuer die Kopfzeilen Host und X-Forwarded-Host, bevor sie in der
+    QR-Seite und im Code landen (0.6.0). Erlaubt: "devarenu.lan",
+    "10.0.0.1", "10.0.0.1:8000", "[fd00::1]:8000". Nicht erlaubt: alles
+    mit Schraegstrich, Klammeraffe, Leerzeichen, Anfuehrungszeichen,
+    einer Liste mehrerer Namen -- und ein Port ausserhalb von 1 bis
+    65535."""
+    import ipaddress
+    if not isinstance(gastgeber, str) or not gastgeber \
+            or len(gastgeber) > 260:
+        return False
+    name, port = gastgeber, ""
+    if gastgeber.startswith("["):                    # IPv6 in Klammern
+        innen, zu, rest = gastgeber[1:].partition("]")
+        if not zu or (rest and not rest.startswith(":")):
+            return False
+        try:
+            if ipaddress.ip_address(innen).version != 6:
+                return False
+        except ValueError:
+            return False
+        port = rest[1:] if rest else ""
+        if rest and not port:
+            return False
+        name = ""
+    elif ":" in gastgeber:
+        name, _, port = gastgeber.rpartition(":")
+        if not port:
+            return False
+    if port and not (port.isascii() and port.isdigit()
+                     and 1 <= int(port) <= 65535):
+        return False
+    if name == "" and gastgeber.startswith("["):
+        return True
+    return _RECHNERNAME.match(name) is not None
 
 
 def brauchbare_adresse(ip):
@@ -6939,6 +7486,17 @@ def main():
     else:
         kanal, kanaele = stand["geraet_kanal"], stand["geraet_kanaele"]
 
+    # SOFORT lauschen (0.6.0): bis Whisper und die Stimmen geladen sind,
+    # antwortet die Startanzeige und zeigt, wo die Startkette steht.
+    # Ist der Port belegt, zeigt sich das jetzt und nicht erst nach
+    # einer halben Minute Laden.
+    try:
+        sockets = sockets_oeffnen(a.port)
+    except PortBelegt:
+        port_belegt_melden(a.port)
+    anzeige = startanzeige.Anzeige(sockets, kette_stand,
+                                   config.VERSION).starten()
+
     werk = Werk(nur_text=a.nur_text)
     seg = Segmentierer(pause=a.pause, min_dauer=a.min_dauer,
                        max_dauer=a.max_dauer,
@@ -7037,7 +7595,12 @@ def main():
             print(f"\nKein Ton: {grund}")
             print("Am Pult unter Einrichtung ein anderes Geraet waehlen.\n")
 
+    # Die Startkette: erst die Pruefung von llama-server abwarten (sie
+    # laeuft als ExecStartPost seiner Unit und startet ihn notfalls
+    # neu), dann fragen, wer antwortet.
+    llama_schritt_abwarten()
     werk.sprachmodell = sprachmodell_abwarten()
+    kette_abschliessen()
     import sprachmodell
     modell_satz = sprachmodell.beschreiben(werk.sprachmodell)
 
@@ -7102,10 +7665,12 @@ def main():
 
     belegt = False
     try:
-        starten_auf(app_bauen(lauf, basis, a.port, tonquelle, kanalscan),
-                    a.port)
-    except PortBelegt:
-        belegt = True
+        app = app_bauen(lauf, basis, a.port, tonquelle, kanalscan)
+        # Die Startanzeige gibt die Sockets ab; ab hier antwortet der
+        # richtige Server. Verbindungen, die in diesem Augenblick
+        # ankommen, warten in der Schlange des Kerns.
+        anzeige.beenden()
+        starten_auf(app, sockets)
     except OSError as e:
         if "10048" in str(e) or "address" in str(e).lower():
             belegt = True
@@ -7116,12 +7681,7 @@ def main():
         if tonquelle is not None:
             tonquelle.anhalten()
     if belegt:
-        # Mit Rueckgabe 1 statt 0: start.sh und systemd sollen sehen,
-        # dass dieser Start nichts geworden ist.
-        print(f"\nPort {a.port} ist belegt. Laeuft der Dienst schon?")
-        print("  systemctl status devarenu")
-        print(f"Anderen Port nehmen: server.py --port {a.port + 1}")
-        sys.exit(1)
+        port_belegt_melden(a.port)
 
 
 if __name__ == "__main__":

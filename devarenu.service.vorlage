@@ -73,7 +73,15 @@ Documentation=https://github.com/Auroramomo/Devarenu
 # mit Ollama bleibt also alles, wie es war. Wants und nicht Requires:
 # faellt der Sprachmodell-Server aus, laeuft Devarenu weiter und sagt es
 # am Pult (sprachmodell_abwarten), statt mit ihm zu sterben.
-After=network-online.target ollama.service devarenu-llama.service
+#
+# Seit 0.6.0 steht devarenu-llama.service NICHT mehr unter After=. Seine
+# Unit prueft sich jetzt nach dem Start selbst (ExecStartPost, siehe
+# startkette.py) und gilt fuer systemd erst danach als gestartet -- mit
+# After= wuerde Devarenu erst anfangen zu laden, wenn llama-server
+# fertig geladen UND geprueft ist. So laden beide wie bisher
+# nebeneinander; auf das Ergebnis der Pruefung wartet der Server selbst
+# (llama_schritt_abwarten) und zeigt solange die Startanzeige.
+After=network-online.target ollama.service
 Wants=network-online.target ollama.service devarenu-llama.service
 
 # Gehoert hierher und nicht zu [Service]: dort nimmt systemd den
@@ -98,6 +106,13 @@ ExecStartPre=-@ORDNER@/.venv/bin/python -u @ORDNER@/cuda_abwarten.py whisper
 # Das Warten zaehlt zur Startfrist. Die Vorgabe von systemd (90 s) ist
 # kuerzer als die 120 s oben und braeche den Start ab.
 TimeoutStartSec=300
+# Die Startkette gilt (0.6.0, startkette.py): kommt Whisper nicht auf
+# die Grafikkarte, beendet sich der Server mit Rueckgabe 3, und
+# Restart=always startet einen neuen Prozess -- ein gescheiterter
+# CUDA-Start klebt am Prozess. Beim dritten gescheiterten Start bleibt
+# er auf der CPU und sagt es rot am Pult. NUR hier gesetzt: von Hand
+# oder im Pruefstand gestartet beendet sich der Server nie von selbst.
+Environment=DEVARENU_STARTKETTE=1
 # -u, weil die Ausgabe ins Journal geht. Ohne das puffert Python
 # blockweise, und beim Absturz ist genau die letzte Meldung verloren.
 ExecStart=@ORDNER@/.venv/bin/python -u @ORDNER@/server.py --port @PORT@
@@ -125,6 +140,45 @@ NoNewPrivileges=yes
 
 Restart=always
 RestartSec=10
+
+# Stoppen (0.6.0). Rostock, 12.11.2026: "State 'stop-sigterm' timed out.
+# Killing." -- 90 s ohne Reaktion. Ursache nachgestellt: ein Handy, das
+# einen Ton angefordert hat und nicht mehr liest; uvicorn wartete ohne
+# Frist auf diese Antwort. Der Server wartet jetzt hoechstens 3 s,
+# schliesst dann ab (Aufnahme, Tonstrom, Marke "dienst-laeuft") und hat
+# fuer alles, was niemand bedacht hat, einen Notausgang nach 12 s, der
+# dem Abschluss noch 12 s laesst. 30 s liegen darueber; wer dann noch
+# lebt, haengt wirklich. Gemessen im guten Fall: 0,3 s.
+TimeoutStopSec=30
+
+# Arbeitsspeicher (0.6.0). Rostock, 12.11.2026: der Kern beendete den
+# Dienst, weil der Arbeitsspeicher voll war. Gefuellt hatte ihn
+# llama-server (siehe devarenu-llama.service.vorlage); getroffen hat es
+# diesen Dienst.
+#
+# Gemessen (14.11.2026, vier Zielsprachen mit Stimme, sechs Hoerer,
+# Aufnahme und Testprotokoll): 1,3 GB nach dem Laden, 2,2 GB nach zehn
+# Minuten, 2,5 GB nach 45 Minuten. Faellt Whisper auf die CPU zurueck
+# (Startkette): 2,8 GB.
+#
+#   MemoryHigh=5G  das Doppelte des Gemessenen. Darueber bremst der Kern
+#                  den Dienst und lagert aus, statt ihn zu toeten -- er
+#                  wird langsamer, und die Speicherwacht schreibt mit.
+#   MemoryMax=7G   Darueber wird NUR dieser Dienst beendet und von
+#                  Restart=always neu gestartet (zehn Sekunden), mit
+#                  einem Bericht "speicher" beim naechsten Start. Ohne
+#                  die Grenze trifft es, wen der Kern gerade fuer den
+#                  Groessten haelt -- auch den Desktop mit dem Pult.
+# Kein OOMScoreAdjust: auf dem Rechner laeuft nichts, das man statt
+# dessen opfern wollte.
+MemoryHigh=5G
+MemoryMax=7G
+
+# Nach JEDEM Ende schreibt systemd auf, wie es ausging (success, signal,
+# timeout, oom-kill ...) -- nach update/dienst-ende. Der naechste Start
+# liest es und legt nach einem oom-kill einen Bericht mit dem
+# Speicherstand davor ab. Siehe dienst_ende.py.
+ExecStopPost=-@ORDNER@/.venv/bin/python @ORDNER@/dienst_ende.py
 
 # Bewusst ohne Haertung. PrivateDevices, ProtectHome oder DeviceAllow
 # nehmen /dev/snd oder /dev/nvidia* weg, und das Fehlerbild ist dasselbe

@@ -496,6 +496,50 @@ def ausser_stimmen_beschreiben(andere, o=None):
     return saetze
 
 
+def llama_eingerichtet():
+    """Steht die Unit von devarenu-llama da? Dann uebersetzt llama-server,
+    und die Dateien von Ollama braucht dieser Rechner nicht mehr."""
+    import os
+    ordner = Path(os.environ.get("DEVARENU_UNIT_ORDNER", "/etc/systemd/system"))
+    return (ordner / "devarenu-llama.service").is_file()
+
+
+def wirklich_fehlend(fehlend, abweichend, o=None, llama=None):
+    """Was davon diesem Rechner WIRKLICH fehlt, ausser Stimmen (0.6.0).
+
+    In Rostock meldeten drei Updates hintereinander (29.10., 06.11.,
+    13.11.2026) "Nach dem Update fehlen grosse Teile (Stimmen oder
+    Modell)", obwohl alles da war. Gezaehlt wurde jede Zeile aus
+    teile.json, die hier nicht als Datei zu sehen war -- auch wenn das
+    nichts heisst. teile.json fuehrt sechs Dateien von Ollama (Manifest
+    und Blobs von gemma4:12b); in Rostock uebersetzt seit 0.5.2
+    llama-server, und die Ablage von Ollama kann der Dienstbenutzer nicht
+    lesen. orte() kennt dann keinen Ort "ollama", lage() zaehlt die
+    sechs als fehlend, und --aus-dem-netz gab deshalb 1 zurueck.
+
+      llama    holt llama_einrichten.py am Ende desselben Updates.
+      ollama   wenn die Ablage fuer diesen Benutzer nicht lesbar ist
+               (unter /usr/share/ollama ist sie es oft nicht), gilt
+               nichts als fehlend: pruefen laesst sich nichts, also wird
+               auch nichts behauptet. Und wenn llama-server eingerichtet
+               ist, braucht dieser Rechner die Dateien von Ollama gar
+               nicht mehr.
+
+    Was bleibt, fehlt wirklich: die Spracherkennung, oder das Modell
+    von Ollama auf einem Rechner, der noch mit Ollama uebersetzt und
+    dessen Ablage lesbar ist."""
+    o = orte() if o is None else o
+    llama = llama_eingerichtet() if llama is None else llama
+    rest = []
+    for e in fehlend + abweichend:
+        if e["art"] in ("stimmen", "llama"):
+            continue
+        if e["art"] == "ollama" and ("ollama" not in o or llama):
+            continue
+        rest.append(e)
+    return rest
+
+
 def aus_dem_netz(nur_stimmen=True):
     """Holt fehlende Stimmen aus dem Netz und prueft sie gegen teile.json.
 
@@ -515,11 +559,17 @@ def aus_dem_netz(nur_stimmen=True):
     noetig = [e for e in fehlend + abweichend
               if e["art"] == "stimmen" or not nur_stimmen]
     andere = [e for e in fehlend + abweichend if e["art"] != "stimmen"]
-    # Die Teile fuer llama-server zaehlen nicht als Fehlen: sie holt
-    # llama_einrichten.py am Ende des Updates (0.5.2).
-    pflicht = [e for e in andere if e["art"] != "llama"]
+    # Was davon zaehlt, entscheidet wirklich_fehlend (0.6.0): die Teile
+    # fuer llama-server holt llama_einrichten.py, und Ollama-Dateien
+    # zaehlen nur, wo Ollama noch uebersetzt und sich pruefen laesst.
+    o = orte()
+    pflicht = wirklich_fehlend(fehlend, abweichend, o)
     if andere:
-        for satz in ausser_stimmen_beschreiben(andere):
+        if llama_eingerichtet() and any(e["art"] == "ollama" for e in andere):
+            print("  llama-server ist eingerichtet -- die Dateien von "
+                  "Ollama braucht dieser Rechner nicht mehr.")
+            andere = [e for e in andere if e["art"] != "ollama"]
+        for satz in ausser_stimmen_beschreiben(andere, o):
             print(f"  {satz}")
     if pflicht:
         print("  Sprachmodell und Spracherkennung kommen nicht aus dem "

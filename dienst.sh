@@ -312,11 +312,17 @@ fenster_einrichten || warn "Ohne Wartungsfenster. Nachholen mit: bash dienst.sh 
 blau "Laeuft er?"
 # Der Server laedt beim Start das Whisper-Modell; bis er antwortet,
 # vergehen ein paar Sekunden.
+# -f seit 0.6.0: waehrend des Starts antwortet die Startanzeige mit 503
+# (startanzeige.py) -- das ist noch nicht der Server. Ein Neustart durch
+# die Startkette ("activating") ist kein Abbruch.
 for _ in $(seq 1 60); do
-  ANTWORT="$(curl -s -m 2 "http://127.0.0.1:$PORT/api/zustand" 2>/dev/null)"
+  ANTWORT="$(curl -sf -m 2 "http://127.0.0.1:$PORT/api/zustand" 2>/dev/null)"
   [ -n "$ANTWORT" ] && break
-  systemctl is-active --quiet $NAME || { fehl "Dienst ist abgebrochen."
-    echo; journalctl -u $NAME -n 20 --no-pager; exit 1; }
+  if ! systemctl is-active --quiet $NAME \
+     && [ "$(systemctl is-active $NAME 2>/dev/null)" != activating ]; then
+    fehl "Dienst ist abgebrochen."
+    echo; journalctl -u $NAME -n 20 --no-pager; exit 1
+  fi
   sleep 2
 done
 

@@ -1209,7 +1209,15 @@ def _units_veraltet(befunde):
         def befehle(text):
             return [z.split("=", 1)[1].strip()
                     for z in text.splitlines()
-                    if z.strip().startswith(("ExecStart=", "ExecStartPre="))
+                    # ExecStopPost seit 0.6.0 (dienst_ende.py). Die
+                    # Speichergrenzen und die Stoppfrist stehen in
+                    # anderen Zeilen und werden hier nicht verglichen --
+                    # aktualisierung.sh schreibt die Unit ohnehin neu,
+                    # sobald sie sich irgendwo von der Vorlage
+                    # unterscheidet.
+                    if z.strip().startswith(("ExecStart=", "ExecStartPre=",
+                                             "ExecStartPost=",
+                                             "ExecStopPost="))
                     and "=" in z]
         soll = befehle(quelle.read_text(encoding="utf-8", errors="replace"))
         ist = befehle(ziel.read_text(encoding="utf-8", errors="replace"))
@@ -1340,9 +1348,95 @@ def pruefen():
     _units_veraltet(befunde)
     _stick(befunde)
     _grafikspeicher(befunde)
+    _arbeitsspeicher(befunde)
+    _startkette(befunde)
     befunde = _entwicklungsrechner(befunde)
     befunde.sort(key=lambda b: 0 if b.schwere == FEHLT else 1)
     return befunde
+
+
+def startkette_befunde(schritte=None):
+    """Je gescheitertem Schritt der Startkette ein Befund FEHLT (0.6.0).
+
+    Gelesen aus update/startkette/ (startkette.py). Ein Stand gilt nur,
+    solange der Prozess lebt, fuer den er geschrieben wurde: laeuft
+    kein Dienst, gibt es keinen Befund. "Gescheitert" heisst hier
+    ENDGUELTIG -- der Dienst ist schon mehrmals neu gestartet worden
+    und laeuft jetzt auf der CPU weiter.
+
+    Aus der Vorarbeit zu 0.5.5 uebernommen sind die beiden Texte
+    (whisper_cpu, llama_cpu); neu ist, woher der Befund kommt."""
+    import startkette
+    if schritte is None:
+        schritte = startkette.stand()
+    texte = {
+        "karte": (
+            "Die Grafikkarte meldet sich nicht bei CUDA",
+            "The graphics card does not report to CUDA",
+            "nvidia-smi   |   journalctl -b -u devarenu -u devarenu-llama "
+            "| grep -i cuda"),
+        "llama": (
+            "Das Sprachmodell (llama-server, devarenu-llama) besteht die "
+            "Startpruefung nicht. Es uebersetzt dann viel zu langsam fuer "
+            "den Livebetrieb oder gar nicht",
+            "The language model (llama-server, devarenu-llama) does not "
+            "pass its start check. Translation is far too slow for live "
+            "use, or does not work at all",
+            "journalctl -u devarenu-llama -b | grep -iE "
+            "'startkette|cuda|ggml'   |   nvidia-smi   |   "
+            "sudo systemctl restart devarenu-llama devarenu"),
+        "whisper": (
+            "Die Spracherkennung (Whisper) rechnet auf der CPU statt auf "
+            "der Grafikkarte -- zu langsam fuer den Livebetrieb",
+            "Speech recognition (Whisper) runs on the CPU instead of the "
+            "graphics card -- too slow for live use",
+            "journalctl -u devarenu -b -p warning   |   nvidia-smi   |   "
+            "sudo systemctl restart devarenu"),
+    }
+    aus = []
+    for s in startkette.gescheiterte(schritte):
+        if s["schritt"] not in texte:
+            continue
+        was, was_en, tun = texte[s["schritt"]]
+        grund = s.get("grund") or "unbekannt"
+        aus.append(Befund(
+            f"startkette_{s['schritt']}", FEHLT,
+            f"{was}. Grund: {grund}. Die Startkette hat es mehrmals "
+            f"versucht und aufgegeben.",
+            tun,
+            was_en=f"{was_en}. Reason: {grund}. The start sequence tried "
+                   f"several times and gave up.",
+            tun_en=tun))
+    return aus
+
+
+def _startkette(befunde):
+    try:
+        befunde.extend(startkette_befunde())
+    except Exception:
+        pass
+
+
+def _arbeitsspeicher(befunde):
+    """Hat der Rechner so viel Arbeitsspeicher, wie der Betrieb braucht?
+
+    Rostock, 12.11.2026: der Dienst wurde wegen vollem Arbeitsspeicher
+    beendet (oom-kill). Was der Betrieb braucht, steht mit der Messung
+    in speicherwacht.py (NOETIG_MB). Ein HINWEIS, kein FEHLT: der
+    Rechner uebersetzt, bis der Speicher voll ist -- aber dass es eng
+    ist, soll vorher dastehen und nicht erst im Bericht danach."""
+    try:
+        import speicherwacht
+        s = speicherwacht.stand()
+        stufe, was, was_en = speicherwacht.urteil(s)
+        if stufe == "knapp":
+            befunde.append(Befund(
+                "speicher_knapp", HINWEIS, was,
+                "free -m    und: python speicherwacht.py --jetzt",
+                was_en=was_en,
+                tun_en="free -m    and: python speicherwacht.py --jetzt"))
+    except Exception:
+        pass
 
 
 def _grafikspeicher(befunde):

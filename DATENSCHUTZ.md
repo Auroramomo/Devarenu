@@ -63,6 +63,17 @@ Gemeinde einschaltet. Name und Kontakt werden am Pult eingetragen
 | **Speicherdauer** | Eine Zeile je Tag in `ergebnisse/grafik.csv`, bis jemand sie löscht |
 | **Schalter** | Keiner. Fehlt `nvidia-smi`, wird nichts gemessen |
 
+**Ebenso der Arbeitsspeicher (seit 0.6.0).** Je Tag eine Zeile in
+`ergebnisse/speicher.csv`: gesamt, am knappsten verfügbar, Swap, und
+die fünf größten Programme in diesem Augenblick — **nur ihr Kurzname
+und ihre Größe** („llama-server 2100“, „firefox 900“), keine
+Befehlszeilen, keine Pfade, keine Fenstertitel. Daneben der Stand von
+eben in `update/speicher-zuletzt.json`, alle 30 Sekunden überschrieben.
+Dazu, wie der letzte Start lief (`update/startkette/`) und wie der
+Dienst zuletzt endete (`update/dienst-ende`) — nur Zustände, Zeiten
+und Fehlermeldungen der Programme. Empfänger und Schalter wie oben;
+beides darf dem Fehlerbericht beiliegen.
+
 ### 4. Netzwerk für die Handys im Saal
 
 | | |
@@ -98,7 +109,7 @@ Gemeinde einschaltet. Name und Kontakt werden am Pult eingetragen
 | | |
 |---|---|
 | **Zweck** | Ein Bedienender soll ein Problem melden können, ohne Technikkenntnis |
-| **Daten** | Fassung, Rechnerdaten, Systemcheck, letztes Update, Journalzeilen **ab Warnstufe** |
+| **Daten** | Fassung, Rechnerdaten, Systemcheck, letztes Update, Grafikkarte und Arbeitsspeicher (Punkt 3), Journalzeilen **ab Warnstufe** seit dem letzten Sabbat |
 | **Empfänger** | Der Betreuer — per E-Mail, die der Bedienende selbst abschickt, oder über das Wartungsfenster (Punkt 11) |
 | **Speicherdauer** | Höchstens 50 Berichte unter `ergebnisse/berichte/` |
 | **Schalter** | Der Knopf. Das Versenden im Fenster hat einen eigenen (Vorgabe **aus**) |
