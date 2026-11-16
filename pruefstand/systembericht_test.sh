@@ -151,18 +151,18 @@ printf '%s\n' \
   '2026-11-16T08:30:41+0100 gemeinde python[811]: cuda_abwarten: CUDA meldet 1 Geraet nach 4 s' \
   '2026-11-16T08:30:52+0100 gemeinde python[830]: startkette: llama-server rechnet auf der Karte (9.6 GB)' \
   '2026-11-16T08:31:20+0100 gemeinde python[811]: Startkette: bereit nach 41.2 s (Grafikkarte ok 4.0 s; Sprachmodell (llama-server) ok 12.3 s; Spracherkennung (Whisper) ok 20.1 s).' \
-  '2026-11-16T08:31:21+0100 gemeinde python[811]: Pult unter http://10.42.0.1:8000/pult' > "$DATEN/start.txt"
+  '2026-11-16T08:31:21+0100 gemeinde python[811]: Pult unter http://10.0.0.1:8000/pult' > "$DATEN/start.txt"
 printf '%s\n' \
   '# /etc/systemd/system/devarenu-llama.service' \
   '# MemoryMax=10G  ein Kommentar, der nicht hinausgeht' \
   'ExecStart=/opt/devarenu-llama/llama-server -m /opt/m.gguf --port 8081 --cache-ram 0' \
-  'ExecStartPost=/home/devarenu/Devarenu/.venv/bin/python -u /home/devarenu/Devarenu/startkette.py llama /opt/devarenu-llama/llama-server 8081' \
+  'ExecStartPost=~/Devarenu/.venv/bin/python -u ~/Devarenu/startkette.py llama /opt/devarenu-llama/llama-server 8081' \
   'MemoryHigh=9G' 'MemoryMax=10G' 'Restart=on-failure' > "$DATEN/devarenu-llama.service"
 printf '%s\n' \
   '# /etc/systemd/system/devarenu.service' \
   'Environment=DEVARENU_STARTKETTE=1' 'Environment=DEVARENU_WLAN=geheim' \
   'TimeoutStopSec=30' 'MemoryHigh=5G' 'MemoryMax=7G' \
-  'ExecStopPost=-/home/devarenu/Devarenu/.venv/bin/python /home/devarenu/Devarenu/dienst_ende.py' \
+  'ExecStopPost=-~/Devarenu/.venv/bin/python ~/Devarenu/dienst_ende.py' \
   > "$DATEN/devarenu.service"
 # Viel Journal: ergibt zwei Meldungen.
 VIEL="$BASIS/journal-viel"
