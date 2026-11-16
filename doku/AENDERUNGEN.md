@@ -6,6 +6,103 @@ können, was seither dazugekommen ist.
 
 ---
 
+## 0.6.1 — Ordnung im Projektordner, und der Gesundheitscheck sieht mehr
+
+*16.11.2026. Aufräumen vor dem Testmonat, in kleinen Schritten, jeder
+für sich gegen alle Prüfstände gelaufen.*
+
+**Am Gemeinderechner ziehen Vorlagen, Daten und Hörerseite in Ordner
+um, der Gesundheitscheck prüft jetzt auch Hörerseite, Namensindex und
+Zählung, und nach jedem Update geht einmal ein Systembericht hinaus;
+sonst ändert sich am Verhalten nichts.**
+
+### Was umzieht
+
+- **`system/`**: die elf Unit-Vorlagen (`devarenu*.vorlage`,
+  `stick.udev.vorlage`), im Text um kein Zeichen geändert. Gelesen
+  werden sie dort von `aktualisierung.sh`, `dienst.sh`,
+  `llama_einrichten.py` und dem Systemcheck.
+- **`daten/`**: das aktive Glossar `glossar_v1.2.csv`,
+  `namen_block_b.csv` und `zaehlung.json`; dazu die älteren
+  Glossarfassungen (v0.4, v0.8 bis v1.1) und `testsaetze_v0.4.csv`.
+  `start.sh` und `einrichten.sh` nennen das Glossar jetzt mit Ordner.
+- **`web/client.html`**: die Hörerseite, neben Pult, Anmeldung und
+  QR-Seite. Unter `/` kommt sie wie bisher.
+- **`doku/`**: `AENDERUNGEN.md`, `AUFSTELLEN.md`,
+  `ERSTINSTALLATION.md`, `FAHRPLAN-1.0.md`, `VM-TESTUMGEBUNG.md`,
+  `VERSIONEN.md`.
+- **`werkzeuge/`**: `stick_bauen.sh`, `release_zip.sh`,
+  `vm_pruefstand.sh` — sie laufen nur am Arbeitsrechner. Aufruf jetzt
+  `bash werkzeuge/stick_bauen.sh …`.
+- **Entfernt**: `glossar_v0.5.csv`, `glossar_v0.6.csv`,
+  `glossar_v0.7.csv`. Niemand las sie.
+
+**Was oben bleibt:** alles, was eine Unit, das Schreibtischsymbol, der
+pre-push-Haken oder der Updater einer älteren Fassung mit festem Pfad
+nennt — `server.py`, `aktualisierung.sh`, `wartungsfenster.sh`,
+`stick_update.sh`, `gesundheit.sh`, `start.sh`, `logo.png`, `VERSION`
+und die übrigen in `pruefstand/wurzelpfade_test.sh`. `requirements.txt`,
+`pakete.sperre` und `teile.json` sind byte-gleich mit 0.6.0.
+
+### Der Gesundheitscheck
+
+Fehlten bisher `client.html`, `namen_block_b.csv` oder
+`zaehlung.json`, lief der Server weiter: `/api/zustand` und `/pult`
+antworteten, nur die Handys bekamen eine Fehlerseite, oder Bibelnamen
+und Bibelstellen kamen schlechter an. Das Update galt als gesund.
+`gesundheit.sh` prüft jetzt nach einem Update zusätzlich:
+
+- **`/` liefert die Hörerseite.** 200 allein reicht nicht — während des
+  Starts antwortet dort die Startanzeige, ebenfalls mit 200. Gezählt
+  wird nur eine Seite mit der Sprachwahl (`id="sprachwahl"`), die allein
+  in `client.html` steht. Wiederholt wird bis zu 30 Sekunden.
+- **Der laufende Server hat Namensindex und Zählung geladen.** Gefragt
+  wird nicht, ob die Dateien daliegen, sondern was der Server geladen
+  hat. Dafür steht in `/api/zustand` das neue Feld
+  `"geladene_daten": {"namensindex": <Anzahl>, "zaehlung": true|false}`
+  — nur Anzahl und ja/nein, kein Inhalt.
+
+Fehlt etwas davon, ist das Update nicht gesund und geht zurück. Ein
+fehlendes Glossar war schon vorher abgedeckt: ohne die Datei startet
+der Server nicht.
+
+### Das Update von 0.6.0
+
+schreibt keine Unit neu („Units unveraendert“), baut kein venv und
+startet keinen Selbsttest. Von 0.5.5 aus werden beide Units wie beim
+Sprung auf 0.6.0 neu geschrieben: `devarenu.service` über
+`aktualisierung.sh`, `devarenu-llama.service` über
+`llama_einrichten.py`, mit Neustart und Probe.
+
+### Der Systembericht nach dem Update
+
+Am Ende jedes Updates, nach Neustart und Gesundheitscheck, schickt
+`systembericht.sh` einmal per `meldung.sh` einen Systembericht: bereit,
+Startdauer, Speicher und Swap, oom-Zeilen aus dem Journal, die
+einschlägigen Zeilen der Units. Er läuft im neuen `aktualisierung.sh`
+und wirkt deshalb schon beim Sprung auf 0.6.1, auch wenn der alte
+Fensterlauf gleich danach herunterfährt. Geschickt wird nur, wenn
+`meldung.json` eingerichtet ist. Das Kernel-Journal wird über
+`_TRANSPORT=kernel` gelesen, 14 Tage zurück. Höchstens 90 Sekunden,
+auf dem Bildschirm eine Zeile, ohne Einfluss auf das Ergebnis des
+Updates. Die Kurzfassung steht oben; ist der Bericht zu lang, werden es
+zwei Meldungen.
+
+### Prüfstände
+
+Neu: `wurzelpfade_test.sh` (die festen Pfade liegen oben; Vorlagen,
+`requirements.txt`, `pakete.sperre` und `teile.json` wortgleich mit
+v0.6.0), `vorlagen_leser_test.py` (jeder Leser findet jede Vorlage dort,
+wo er sucht — `aktualisierung.sh` und der Systemcheck überspringen eine
+fehlende sonst still), `gesundheit_hoererseite_test.sh` und
+`gesundheit_echt_test.py` (dasselbe gegen einen echten Server),
+`systembericht_test.sh`.
+Erweitert: `einspielweg_test.sh` (auch von v0.6.0 aus),
+`webseiten_test.py` (`/` ist die Hörerseite), `gesundheit_pult_test.sh`
+und die curl-Attrappe (kennen `/` und `geladene_daten`).
+
+---
+
 ## 0.6.0 — Arbeitsspeicher, ein sauberes Ende, eine Startkette, die sich beweist
 
 *14.11.2026. Anlass: die Berichte aus Rostock vom 12. und 13.11.2026 —

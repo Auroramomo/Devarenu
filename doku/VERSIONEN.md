@@ -4,6 +4,16 @@ Was sich für Gemeinde und Pult geändert hat. Ausführlich:
 `AENDERUNGEN.md`. Hier stehen nur die letzten Fassungen — ältere
 fallen heraus, damit dies ein Blatt bleibt.
 
+**0.6.1 — 16.11.2026**
+
+- **Für die Gemeinde ändert sich nichts.** Vorlagen, Daten und Hörerseite
+  liegen jetzt in eigenen Ordnern (`system/`, `daten/`, `web/`).
+- **Der Gesundheitscheck nach einem Update prüft auch die Hörerseite,
+  den Namensindex und die Zählung.** Fehlt etwas davon, geht das Update
+  von selbst zurück. Dafür meldet `/api/zustand` neu `geladene_daten`.
+- Nach jedem Update schickt der Rechner einmal einen Systembericht
+  (Start, Speicher, oom) über die Rückmeldung.
+
 **0.6.0 — 14.11.2026**
 
 - **Der Arbeitsspeicher läuft nicht mehr voll** (Sprachmodell 2 statt
