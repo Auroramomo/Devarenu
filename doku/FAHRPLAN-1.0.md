@@ -242,7 +242,7 @@ Englisch ist keine Nebensache: es ist nach Deutsch die Sprache, die
 eine aufnehmende Gemeinde am ehesten einschaltet.
 
 **Was fehlt:** Eine Entscheidung. Gemessene Kandidaten (siehe
-[LIZENZEN.md](LIZENZEN.md)):
+[LIZENZEN.md](../LIZENZEN.md)):
 
 | Stimme | Lizenz des Datensatzes | trainiert | Tempo |
 |---|---|---|---|
@@ -325,7 +325,7 @@ abarbeiten, ohne einen Rechner zu plätten.
 **Stand bis 0.4.6:** Seit 0.4.0 erhoben. `werkzeuge/stimmlizenzen.py` liest die
 Modellkarte jeder ausgelieferten Piper-Stimme — seit 0.4.5 sind es
 19, vorher 21; die Tabelle
-steht in [LIZENZEN.md](LIZENZEN.md), dazu Whisper, Gemma, Ollama und
+steht in [LIZENZEN.md](../LIZENZEN.md), dazu Whisper, Gemma, Ollama und
 `piper-tts`.
 
 | Baustein | Lage |
@@ -389,7 +389,7 @@ verlässt.
 **Seit 0.5.0 liegt alles als Entwurf vor**, sichtbar so gekennzeichnet
 („Entwurf, vor Freigabe durch den Datenschutzbeauftragten“):
 
-- [DATENSCHUTZ.md](DATENSCHUTZ.md): ein **neutrales Verzeichnis** der
+- [DATENSCHUTZ.md](../DATENSCHUTZ.md): ein **neutrales Verzeichnis** der
   Verarbeitungstätigkeiten (zwölf Punkte), dazu je ein Abschnitt zum
   **Rechtsrahmen** — Adventgemeinden nach der DSVO 2018 (§ 53 als
   Rechtsgrundlage, § 31 Verzeichnis, § 28 Voreinstellungen), andere

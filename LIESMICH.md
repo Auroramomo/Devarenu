@@ -10,7 +10,7 @@ Gemessen im Betrieb: 2,0 Sekunden Verzögerung, kein Nachlaufen über 32
 Minuten.
 
 **Fassung 0.6.0.** Was dazugekommen ist, steht in
-[AENDERUNGEN.md](AENDERUNGEN.md). Devarenu läuft zur Zeit in **einer**
+[AENDERUNGEN.md](doku/AENDERUNGEN.md). Devarenu läuft zur Zeit in **einer**
 Gemeinde und wird dort erprobt; an weitere Gemeinden geht es erst mit
 Version 1.0.
 
@@ -32,7 +32,7 @@ Jederzeit wiederholbar mit `.venv/bin/python selbsttest.py`.
 
 **Für einen Gemeinderechner von Grund auf**, mit Saalnetz, Dienst,
 Wartungsfenster und Sicherung, gibt es
-[ERSTINSTALLATION.md](ERSTINSTALLATION.md) — zehn Abschnitte, nach
+[ERSTINSTALLATION.md](doku/ERSTINSTALLATION.md) — zehn Abschnitte, nach
 jedem eine Kontrolle. Geschrieben für jemanden, der das Projekt nicht
 kennt.
 

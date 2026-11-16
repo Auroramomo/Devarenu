@@ -709,7 +709,7 @@ geprüfte wird.
 ## Datenschutz
 
 Das Verzeichnis der Verarbeitungstätigkeiten und ein Textbaustein für
-die Gemeinde stehen in [DATENSCHUTZ.md](DATENSCHUTZ.md).
+die Gemeinde stehen in [DATENSCHUTZ.md](../DATENSCHUTZ.md).
 
 **Auf der Zuhörerseite und am Pult steht dazu bewusst nichts.** Ein
 Hinweis dort wäre ein Text des Entwicklers über eine Verarbeitung,
