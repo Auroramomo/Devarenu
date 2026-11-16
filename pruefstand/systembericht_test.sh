@@ -14,7 +14,8 @@
 #    Bericht geht hinaus, die Zeile "Übersetzung: ..." bleibt die letzte
 #    von aktualisierung.sh, und fehlt systembericht.sh, bricht es ab,
 #    haengt es oder scheitert meldung.sh, endet das Update trotzdem mit 0
-#    und sonst unveraendert.
+#    und sonst unveraendert. Ebenso, wenn ein Enkel haengt (meldung.sh),
+#    auch einer, der SIGTERM ueberhoert: hoechstens 95 s mehr.
 #
 # WAS ECHT IST UND WAS NICHT
 #
@@ -26,8 +27,8 @@
 # aktualisierung.sh ausgibt -- der Kern wirft seinen Mitschnitt weg.
 # Hinaus geht nichts.
 #
-# Der Fall "haengt" dauert mit Absicht 90 Sekunden: die Zeitgrenze in
-# aktualisierung.sh steht fest.
+# Die Faelle "haengt", "enkel" und "taub" dauern mit Absicht je etwa 90
+# Sekunden: die Zeitgrenze in aktualisierung.sh steht fest.
 
 set -u
 ECHT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -394,6 +395,10 @@ baum_hinein() {
     weg) rm -f "$fern/systembericht.sh" ;;
     *) cp "$5" "$fern/systembericht.sh" ;;
   esac
+  if [ -n "${6:-}" ]; then
+    mv "$fern/meldung.sh" "$fern/meldung-echt.sh"
+    cp "$6" "$fern/meldung.sh"
+  fi
   git -C "$fern" add -A >/dev/null 2>&1
   git -C "$fern" commit -q -m "$3" >/dev/null 2>&1
   git -C "$fern" tag -s "$4" -m "Devarenu $3" >/dev/null 2>&1
@@ -414,6 +419,22 @@ printf '%s\n' \
   'sleep 600' \
   'echo "   ok    Systembericht nach 600 s"' > "$BASIS/systembericht-haengt.sh"
 
+# Ein haengender ENKEL: meldung.sh haengt beim Systembericht, alles andere
+# geht an die echte. "haengt" laesst sich vom inneren timeout in
+# systembericht.sh beenden, "taub" ueberhoert SIGTERM -- dann wartet das
+# innere timeout ewig, und erst die 90 s in aktualisierung.sh helfen.
+# (sleep 601 und 602: so findet der Test sie wieder.)
+for art in haengt:601 taub:602; do
+  printf '%s\n' \
+    '#!/usr/bin/env bash' \
+    "# Attrappe (systembericht_test.sh): ${art%%:*} beim Systembericht" \
+    'case "${1:-}" in' \
+    "  *Systembericht*) $([ "${art%%:*}" = taub ] && echo "trap '' TERM; ")sleep ${art#*:}; exit 0 ;;" \
+    'esac' \
+    'exec bash "$(dirname "${BASH_SOURCE[0]}")/meldung-echt.sh" "$@"' \
+    > "$BASIS/meldung-${art%%:*}.sh"
+done
+
 UNITS="devarenu.service devarenu-stick@.service devarenu-update.service \
 devarenu-update.timer devarenu-fenster.service devarenu-fenster.timer \
 devarenu-fenster-wecker.service devarenu-onlineupdate.service \
@@ -427,13 +448,14 @@ units_schreiben() {  # $1 Vorlagenordner, $2 Unit-Ordner, $3 Projektordner
   done
 }
 
-# $1 Fall, $2 systembericht.sh (siehe baum_hinein), dann Umgebung
+# $1 Fall, $2 systembericht.sh (siehe baum_hinein), dann Umgebung;
+# MELDUNG_ATTRAPPE davor ersetzt meldung.sh im neuen Stand.
 durchlauf() {
   local fall="$1" art="$2"; shift 2
   local fern="$BASIS/fern-$fall" ziel="$BASIS/rechner-$fall" d="$BASIS/daten-$fall"
   fern_anlegen "$fern"
   baum_hinein "$fern" "$BASIS/baum-$START" "${START#v}" "$START" ""
-  baum_hinein "$fern" "$ECHT" "$NEU" "v$NEU" "$art"
+  baum_hinein "$fern" "$ECHT" "$NEU" "v$NEU" "$art" "${MELDUNG_ATTRAPPE:-}"
   git clone -q "$fern" "$ziel"
   git -C "$ziel" config user.email pruef@pruefstand
   git -C "$ziel" config user.name Pruefstand
@@ -541,7 +563,7 @@ pruefe "nach 90 s abgebrochen, nicht nach 600" "ja" \
   "$(d="$(cat "$BASIS/dauer-haengt")"; f="$(cat "$BASIS/dauer-fehlt")"
      [ $((d - f)) -ge 85 ] && [ $((d - f)) -lt 200 ] && echo ja || echo "nein ($f s / $d s)")"
 pruefe "kein sleep 600 bleibt zurueck" "nein" \
-  "$(ja_nein pgrep -f 'sleep 600' -u "$(id -u)")"
+  "$(ja_nein pgrep -f 'sleep 600' -u "$UID")"
 
 titel "B5) meldung.sh scheitert"
 durchlauf scheitert "" STUB_POST_RC=7
@@ -554,13 +576,49 @@ pruefe "sonst alles wie ohne Bericht" "ja" "$(gleich_wie_fehlt scheitert)"
 pruefe "der Bericht liegt vorgemerkt" "ja" \
   "$(ja_nein grep -q 'Systembericht' "$BASIS/rechner-scheitert/meldung-offen.txt")"
 
+# Die Dauer gegen "fehlt": hoechstens 95 s mehr.
+binnen_95() {  # $1 Fall
+  local d f
+  d="$(cat "$BASIS/dauer-$1")"; f="$(cat "$BASIS/dauer-fehlt")"
+  [ $((d - f)) -le 95 ] && echo ja || echo "nein ($f s / $d s)"
+}
+
+titel "B6) ein Enkel haengt: meldung.sh schlaeft 600 s"
+MELDUNG_ATTRAPPE="$BASIS/meldung-haengt.sh" durchlauf enkel ""
+pruefe "Rueckgabe 0" 0 "$(cat "$BASIS/rc-enkel")"
+pruefe "binnen 95 s mehr als ohne Bericht" "ja" "$(binnen_95 enkel)"
+pruefe "auf dem Bildschirm: nicht geschickt" \
+  "!     Systembericht nicht geschickt: meldung.sh kam nicht in der Zeitgrenze durch" \
+  "$(grep -a 'Systembericht' "$BASIS/roh-enkel.klar" | sed 's/^ *//')"
+pruefe "die letzte Zeile ist die Uebersetzungslage" "Übersetzung: bereit über Ollama" "$(letzte enkel)"
+pruefe "  und die einzige mit 'Übersetzung: '" 1 "$(zahl_uebersetzung enkel)"
+pruefe "MELDUNG-Zeilen wie ohne Bericht" "$(meldungen fehlt)" "$(meldungen enkel)"
+pruefe "sonst alles wie ohne Bericht" "ja" "$(gleich_wie_fehlt enkel)"
+pruefe "kein sleep 601 bleibt zurueck" "nein" \
+  "$(ja_nein pgrep -f 'sleep 601' -u "$UID")"
+
+titel "B7) ein Enkel haengt und ueberhoert SIGTERM"
+MELDUNG_ATTRAPPE="$BASIS/meldung-taub.sh" durchlauf taub ""
+pruefe "Rueckgabe 0" 0 "$(cat "$BASIS/rc-taub")"
+pruefe "binnen 95 s mehr als ohne Bericht" "ja" "$(binnen_95 taub)"
+pruefe "die letzte Zeile ist die Uebersetzungslage" "Übersetzung: bereit über Ollama" "$(letzte taub)"
+pruefe "  und die einzige mit 'Übersetzung: '" 1 "$(zahl_uebersetzung taub)"
+pruefe "MELDUNG-Zeilen wie ohne Bericht" "$(meldungen fehlt)" "$(meldungen taub)"
+pruefe "sonst alles wie ohne Bericht" "ja" "$(gleich_wie_fehlt taub)"
+# Was zurueckbleibt, endet hier; auf dem Rechner endet es mit dem Dienst
+# des Fensters (systemd), von Hand nach 600 s. $UID, nicht "id -u": die
+# Attrappe id sagt 0.
+printf '         bleibt zurueck: %s\n' \
+  "$(pgrep -f 'sleep 602' -u "$UID" >/dev/null && echo 'sleep 602 (wird beendet)' || echo nichts)"
+pkill -KILL -f 'sleep 602' -u "$UID" 2>/dev/null || true
+
 if [ "$FEHLER" != 0 ]; then
-  for f in normal bricht haengt scheitert; do
+  for f in normal bricht haengt scheitert enkel taub; do
     [ -s "$BASIS/diff-$f.txt" ] || continue
     printf '\n--- Unterschied "%s" zu "fehlt":\n' "$f"
     head -n 20 "$BASIS/diff-$f.txt"
   done
-  for f in fehlt normal bricht haengt scheitert; do
+  for f in fehlt normal bricht haengt scheitert enkel taub; do
     [ -f "$BASIS/roh-$f.klar" ] || continue
     printf '\n--- aktualisierung.sh "%s", letzte Zeilen:\n' "$f"
     tail -n 8 "$BASIS/roh-$f.klar"
