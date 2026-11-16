@@ -52,8 +52,12 @@ case "$url" in
       body='{"startet": true, "fassung": "0.5.2", "kette": [{"schritt": "karte", "zustand": "ok", "grund": "", "dauer_s": 0.3}, {"schritt": "llama", "zustand": "neustart", "grund": "x", "dauer_s": 4.0}]}'
       code=503
     else
-      body='{"live": false, "fassung": "0.5.2", "gesamt": 0}'; code=200
+      body='{"live": false, "fassung": "0.5.2", "geladene_daten": {"namensindex": 1, "zaehlung": true}, "gesamt": 0}'; code=200
     fi ;;
+  */)
+    # Die Hoererseite (seit 0.6.1). Geprueft wird sie in
+    # gesundheit_hoererseite_test.sh; hier ist sie einfach da.
+    body='<!doctype html><title>Hoerer</title><div id="sprachwahl"></div>'; code=200 ;;
   */pult)
     case "${PULT_ART:-gut}" in
       gut)         body='<!doctype html><html lang=de><title>Pult</title>'; code=200 ;;

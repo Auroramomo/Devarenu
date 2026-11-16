@@ -3,7 +3,9 @@
 #
 # /pult (seit 0.5.2 prueft gesundheit.sh auch das Pult): eine Seite mit
 # Status 200, oder mit STUB_PULT_STATUS=500 die Fehlerseite des
-# Servers. Alles andere: die Antwort von /api/zustand wie bisher.
+# Servers. / (seit 0.6.1, die Hoererseite): eine Seite mit der
+# Sprachwahl. Alles andere: die Antwort von /api/zustand wie bisher,
+# seit 0.6.1 mit "geladene_daten".
 # Mit -w ...%{http_code} steht der Status dahinter, wie bei curl.
 status=200
 case "$*" in
@@ -14,8 +16,10 @@ case "$*" in
     else
       printf '<h1>pult.html fehlt</h1><p>web/pult.html</p>'
     fi ;;
+  *:[0-9]*/)
+    printf '<!doctype html><title>Hoerer-Attrappe</title><div id="sprachwahl"></div>' ;;
   *)
-    printf '{"live": false, "fassung": "%s", "gesamt": 0}' "${STUB_FASSUNG:-0.0.0}" ;;
+    printf '{"live": false, "fassung": "%s", "geladene_daten": {"namensindex": 1, "zaehlung": true}, "gesamt": 0}' "${STUB_FASSUNG:-0.0.0}" ;;
 esac
 case "$*" in *http_code*) printf '\n%s' "$status" ;; esac
 exit 0

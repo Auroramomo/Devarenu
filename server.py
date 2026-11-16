@@ -5707,6 +5707,18 @@ def app_bauen(lauf, basis, port=8000, tonquelle=None, kanalscan=None):
         except Exception:
             return lauf.befunde
 
+    def geladene_daten():
+        """Was der laufende Server beim Start geladen hat (0.6.1).
+
+        Fehlen Namensindex oder Zaehlung, startet der Server trotzdem und
+        sagt es nur in einer Zeile der Startausgabe. gesundheit.sh fragt
+        es hier ab: nach einem Update soll das kein stiller Ausfall sein.
+        Nur Anzahl und ja/nein, kein Inhalt."""
+        namen = getattr(lauf.werk, "namen", None)
+        tabelle = getattr(lauf.werk, "zaehlung", None)
+        return {"namensindex": len(getattr(namen, "eintraege", None) or ()),
+                "zaehlung": bool(getattr(tabelle, "vorhanden", False))}
+
     @app.get("/api/zustand")
     def zustand(request: Request):
         systemcheck_nachziehen()
@@ -5714,6 +5726,7 @@ def app_bauen(lauf, basis, port=8000, tonquelle=None, kanalscan=None):
                 # Worauf tatsaechlich gerechnet wird. Stand vorher nur im
                 # Terminal, und das liest im Gottesdienst niemand.
                 "fassung": config.VERSION,
+                "geladene_daten": geladene_daten(),
                 # Wer uebersetzt (28.10.2026): llama-server oder Ollama,
                 # und ob das Modell da ist. Die Adresse bleibt draussen.
                 "sprachmodell": {

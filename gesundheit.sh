@@ -13,6 +13,8 @@
 #   - /api/zustand antwortet binnen 120 Sekunden
 #   - er meldet die erwartete Fassung, falls eine vorgegeben ist
 #   - /pult kommt mit 200 und ist nicht die Fehlerseite (seit 0.5.2)
+#   - / liefert die Hoererseite, nicht die Startanzeige (seit 0.6.1)
+#   - der laufende Server hat Namensindex und Zaehlung geladen (0.6.1)
 #   - der Systemcheck hat keinen NEUEN Fehler, den es vorher nicht gab
 #
 # Der letzte Punkt ist der Grund fuer --vorher: ein Rechner, bei dem
@@ -180,6 +182,78 @@ if printf '%s' "$PULT_ANTWORT" | grep -q 'pult.html fehlt'; then
   exit 1
 fi
 gut "Pult antwortet"
+
+# ------------------------------------------------------ Die Hoererseite
+# Seit 0.6.1. / ist die Seite, die jedes Handy im Saal laedt. Fehlt
+# client.html, antwortet der Server weiter auf /api/zustand und /pult --
+# nur die Handys bekaemen eine Fehlerseite, und das Update galt als
+# gesund.
+#
+# 200 allein reicht nicht: waehrend des Starts antwortet auf / die
+# Startanzeige, ebenfalls mit 200. Gezaehlt wird darum nur eine Seite
+# mit der Sprachwahl (id="sprachwahl"), die steht allein in client.html.
+# Hierher kommt der Check erst, wenn /api/zustand 200 gesagt hat, die
+# Startanzeige also durch ist. Trotzdem wird bis zu
+# GESUNDHEIT_HOERER_S (30 s) wiederholt: ein einzelner Aussetzer soll
+# kein gutes Update zurueckrollen.
+HOERER_FRIST="${GESUNDHEIT_HOERER_S:-30}"
+HOERER_BEGINN=$(date +%s)
+HOERER_GRUND=""
+while :; do
+  HOERER_ANTWORT="$(curl -s -m 10 -w '\n%{http_code}' \
+                    "http://127.0.0.1:$PORT/" 2>/dev/null)"
+  HOERER_STATUS="$(printf '%s' "$HOERER_ANTWORT" | tail -n 1)"
+  if [ "$HOERER_STATUS" = 200 ] \
+     && printf '%s' "$HOERER_ANTWORT" | grep -q 'id="sprachwahl"'; then
+    HOERER_GRUND=""
+    break
+  fi
+  if printf '%s' "$HOERER_ANTWORT" | grep -q 'client.html fehlt'; then
+    HOERER_GRUND="client.html fehlt."
+  elif [ "$HOERER_STATUS" != 200 ]; then
+    HOERER_GRUND="HTTP ${HOERER_STATUS:-keine Antwort}."
+  else
+    HOERER_GRUND="unter / steht nicht die Hoererseite (noch die Startanzeige?)."
+  fi
+  [ $(( $(date +%s) - HOERER_BEGINN )) -ge "$HOERER_FRIST" ] && break
+  sleep 2
+done
+if [ -n "$HOERER_GRUND" ]; then
+  fehl "Die Hoererseite kommt nicht: $HOERER_GRUND"
+  exit 1
+fi
+gut "Hoererseite antwortet"
+
+# ---------------------------------------------- Namensindex und Zaehlung
+# Seit 0.6.1. Fehlt namen_block_b.csv oder zaehlung.json, startet der
+# Server trotzdem: ohne Namensindex hoert Whisper die Bibelnamen
+# schlechter, ohne Zaehlung kommen Bibelstellen in der Zaehlung der
+# Schlachter an. Das sagt nur eine Zeile der Startausgabe.
+#
+# Gefragt wird, was der LAUFENDE Server geladen hat, nicht ob Dateien
+# daliegen: /api/zustand traegt dafuer "geladene_daten". Die Werte
+# stehen ab dem Start fest -- die Antwort von oben genuegt.
+GELADEN="$(printf '%s' "$ANTWORT" \
+  | grep -o '"geladene_daten"[[:space:]]*:[[:space:]]*{[^}]*}' | head -n 1)"
+if [ -z "$GELADEN" ]; then
+  fehl "Der Server sagt nicht, ob Namensindex und Zaehlung geladen sind."
+  info "In /api/zustand fehlt \"geladene_daten\" -- laeuft die neue Fassung?"
+  exit 1
+fi
+NAMEN="$(printf '%s' "$GELADEN" \
+  | sed -n 's/.*"namensindex"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p')"
+ZAEHLUNG="$(printf '%s' "$GELADEN" \
+  | sed -n 's/.*"zaehlung"[[:space:]]*:[[:space:]]*\(true\|false\).*/\1/p')"
+if [ -z "$NAMEN" ] || [ "$NAMEN" = 0 ]; then
+  fehl "Der Server hat keinen Namensindex geladen (namen_block_b.csv)."
+  exit 1
+fi
+gut "Namensindex geladen ($NAMEN Namen)"
+if [ "$ZAEHLUNG" != true ]; then
+  fehl "Der Server hat keine Zaehlung geladen (zaehlung.json)."
+  exit 1
+fi
+gut "Zaehlung geladen"
 
 # -------------------------------------------------------- Neue Befunde
 # Nur NEUE zaehlen. Ein Rechner ohne Reparaturvorrat war vorher schon
