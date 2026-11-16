@@ -183,7 +183,7 @@ def schreiben(pfad, text):
 
 def devarenu_unit():
     """Die Abhaengigkeiten aus devarenu.service.vorlage, unveraendert."""
-    vorlage = (WURZEL / "devarenu.service.vorlage").read_text(encoding="utf-8")
+    vorlage = (WURZEL / "system" / "devarenu.service.vorlage").read_text(encoding="utf-8")
     unit = vorlage.split("[Service]")[0].split("[Unit]", 1)[1]
     zeilen = [z for z in unit.splitlines()
               if z.split("=", 1)[0] in ("After", "Wants", "Requires",
@@ -207,7 +207,8 @@ def rechner(name, ollama_ort):
     if kopie.exists():
         shutil.rmtree(kopie)
     arbeitskopie(kopie)
-    shutil.copy2(WURZEL / "devarenu-llama.service.vorlage", kopie)
+    (kopie / "system").mkdir(exist_ok=True)
+    shutil.copy2(WURZEL / "system" / "devarenu-llama.service.vorlage", kopie / "system")
     # Seit 0.6.0 prueft ExecStartPost, ob llama-server auf der Karte
     # rechnet (startkette.py). Die Units hier laufen unter dem
     # Benutzer-systemd mit DESSEN Umgebung: sie saehen das echte

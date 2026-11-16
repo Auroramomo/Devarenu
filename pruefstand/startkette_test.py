@@ -660,8 +660,8 @@ finally:
         p.kill()
 
 titel("16) Die Units")
-dienst = (WURZEL / "devarenu.service.vorlage").read_text(encoding="utf-8")
-modell = (WURZEL / "devarenu-llama.service.vorlage").read_text(
+dienst = (WURZEL / "system" / "devarenu.service.vorlage").read_text(encoding="utf-8")
+modell = (WURZEL / "system" / "devarenu-llama.service.vorlage").read_text(
     encoding="utf-8")
 
 

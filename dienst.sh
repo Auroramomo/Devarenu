@@ -66,9 +66,9 @@ stick_einrichten() {
   blau "Update per USB-Stick"
 
   local fehlt=""
-  for datei in stick_update.sh stick.udev.vorlage \
-               devarenu-stick@.service.vorlage \
-               devarenu-update.service.vorlage devarenu-update.timer.vorlage; do
+  for datei in stick_update.sh system/stick.udev.vorlage \
+               system/devarenu-stick@.service.vorlage \
+               system/devarenu-update.service.vorlage system/devarenu-update.timer.vorlage; do
     [ -f "$ORDNER/$datei" ] || fehlt="$fehlt $datei"
   done
   if [ -n "$fehlt" ]; then
@@ -92,17 +92,17 @@ stick_einrichten() {
     warn "abgelehnt, bis einer eingetragen ist."
   fi
 
-  sed "s|@ORDNER@|$ORDNER|g" "$ORDNER/devarenu-stick@.service.vorlage" \
+  sed "s|@ORDNER@|$ORDNER|g" "$ORDNER/system/devarenu-stick@.service.vorlage" \
     | sudo tee "$STICK_UNIT" >/dev/null || { fehl "$STICK_UNIT"; return 1; }
-  sed "s|@ORDNER@|$ORDNER|g" "$ORDNER/devarenu-update.service.vorlage" \
+  sed "s|@ORDNER@|$ORDNER|g" "$ORDNER/system/devarenu-update.service.vorlage" \
     | sudo tee "$UPDATE_UNIT" >/dev/null || { fehl "$UPDATE_UNIT"; return 1; }
-  sudo cp "$ORDNER/devarenu-update.timer.vorlage" "$UPDATE_TIMER" \
+  sudo cp "$ORDNER/system/devarenu-update.timer.vorlage" "$UPDATE_TIMER" \
     || { fehl "$UPDATE_TIMER"; return 1; }
   gut "Units geschrieben"
 
   # Die Kommentarzeilen der Vorlage gehoeren mit in die Regel: wer in
   # /etc/udev/rules.d stoebert, soll dort lesen koennen, warum sie da ist.
-  sudo cp "$ORDNER/stick.udev.vorlage" "$UDEV_REGEL" \
+  sudo cp "$ORDNER/system/stick.udev.vorlage" "$UDEV_REGEL" \
     || { fehl "$UDEV_REGEL"; return 1; }
   if sudo udevadm control --reload 2>/dev/null; then
     gut "udev-Regel $UDEV_REGEL"
@@ -143,11 +143,11 @@ fenster_einrichten() {
 
   local fehlt=""
   for datei in wartungsfenster.sh wartungsfenster.py \
-               devarenu-fenster.service.vorlage \
-               devarenu-fenster.timer.vorlage \
-               devarenu-fenster-wecker.service.vorlage \
-               devarenu-onlineupdate.service.vorlage \
-               devarenu-onlineupdate.timer.vorlage; do
+               system/devarenu-fenster.service.vorlage \
+               system/devarenu-fenster.timer.vorlage \
+               system/devarenu-fenster-wecker.service.vorlage \
+               system/devarenu-onlineupdate.service.vorlage \
+               system/devarenu-onlineupdate.timer.vorlage; do
     [ -f "$ORDNER/$datei" ] || fehlt="$fehlt $datei"
   done
   if [ -n "$fehlt" ]; then
@@ -156,18 +156,18 @@ fenster_einrichten() {
     return 0
   fi
 
-  sed "s|@ORDNER@|$ORDNER|g" "$ORDNER/devarenu-fenster.service.vorlage" \
+  sed "s|@ORDNER@|$ORDNER|g" "$ORDNER/system/devarenu-fenster.service.vorlage" \
     | sudo tee "$FENSTER_UNIT" >/dev/null || { fehl "$FENSTER_UNIT"; return 1; }
-  sudo cp "$ORDNER/devarenu-fenster.timer.vorlage" "$FENSTER_TIMER" \
+  sudo cp "$ORDNER/system/devarenu-fenster.timer.vorlage" "$FENSTER_TIMER" \
     || { fehl "$FENSTER_TIMER"; return 1; }
-  sed "s|@ORDNER@|$ORDNER|g" "$ORDNER/devarenu-fenster-wecker.service.vorlage" \
+  sed "s|@ORDNER@|$ORDNER|g" "$ORDNER/system/devarenu-fenster-wecker.service.vorlage" \
     | sudo tee "$WECKER_UNIT" >/dev/null || { fehl "$WECKER_UNIT"; return 1; }
   # Der Weg fuer den Knopf "Jetzt aktualisieren" am Pult. Er gibt dem
   # Dienst KEIN Recht: der Dienst legt eine Datei in seinem eigenen
   # Ordner an, dieser Timer sieht danach. Naeheres in der Vorlage.
-  sed "s|@ORDNER@|$ORDNER|g" "$ORDNER/devarenu-onlineupdate.service.vorlage" \
+  sed "s|@ORDNER@|$ORDNER|g" "$ORDNER/system/devarenu-onlineupdate.service.vorlage" \
     | sudo tee "$ONLINE_UNIT" >/dev/null || { fehl "$ONLINE_UNIT"; return 1; }
-  sudo cp "$ORDNER/devarenu-onlineupdate.timer.vorlage" "$ONLINE_TIMER" \
+  sudo cp "$ORDNER/system/devarenu-onlineupdate.timer.vorlage" "$ONLINE_TIMER" \
     || { fehl "$ONLINE_TIMER"; return 1; }
   sudo systemctl daemon-reload
 
@@ -262,7 +262,7 @@ blau "Voraussetzungen"
   fehl "Keine venv in $ORDNER. Erst einrichten: bash INSTALLIEREN.sh"; exit 1; }
 gut "venv vorhanden"
 
-[ -f "$ORDNER/devarenu.service.vorlage" ] || {
+[ -f "$ORDNER/system/devarenu.service.vorlage" ] || {
   fehl "devarenu.service.vorlage fehlt"; exit 1; }
 
 # Ohne angemeldete Sitzung gibt es keine uaccess-ACL auf /dev/snd. Die
@@ -295,7 +295,7 @@ command -v nvidia-smi >/dev/null && gut "NVIDIA-Treiber vorhanden" \
 blau "Unit schreiben"
 UNIT="$(sed -e "s|@BENUTZER@|$BENUTZER|g" \
             -e "s|@ORDNER@|$ORDNER|g" \
-            -e "s|@PORT@|$PORT|g" devarenu.service.vorlage)"
+            -e "s|@PORT@|$PORT|g" system/devarenu.service.vorlage)"
 printf '%s\n' "$UNIT" | sudo tee "$ZIEL" >/dev/null || {
   fehl "Konnte $ZIEL nicht schreiben"; exit 1; }
 gut "$ZIEL"

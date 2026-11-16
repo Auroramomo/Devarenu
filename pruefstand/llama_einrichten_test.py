@@ -176,7 +176,8 @@ class Lauf:
                                          dir=WURZEL / ".tmp"))
         self.kopie = self.ort / "devarenu"
         arbeitskopie(self.kopie)
-        shutil.copy2(WURZEL / "devarenu-llama.service.vorlage", self.kopie)
+        (self.kopie / "system").mkdir(exist_ok=True)
+        shutil.copy2(WURZEL / "system" / "devarenu-llama.service.vorlage", self.kopie / "system")
         teile = {"teile": [{"art": "llama", "pfad": n, "bytes": len(b),
                             "sha256": SHA[n]} for n, b in INHALT.items()]}
         (self.kopie / "teile.json").write_text(json.dumps(teile))
@@ -297,14 +298,14 @@ alt = subprocess.run(["git", "-C", str(WURZEL), "show",
                       "v0.5.3:devarenu-llama.service.vorlage"],
                      capture_output=True, text=True)
 if alt.returncode == 0:
-    shutil.copy2(r.kopie / "devarenu-llama.service.vorlage",
+    shutil.copy2(r.kopie / "system" / "devarenu-llama.service.vorlage",
                  r.ort / "vorlage-neu")
-    (r.kopie / "devarenu-llama.service.vorlage").write_text(alt.stdout)
+    (r.kopie / "system" / "devarenu-llama.service.vorlage").write_text(alt.stdout)
     r.starten()
     unit = (r.ort / "units" / "devarenu-llama.service").read_text()
     pruefe("Ausgangslage: Unit von 0.5.3, ohne Warten", False,
            "cuda_abwarten" in unit)
-    shutil.copy2(r.ort / "vorlage-neu", r.kopie / "devarenu-llama.service.vorlage")
+    shutil.copy2(r.ort / "vorlage-neu", r.kopie / "system" / "devarenu-llama.service.vorlage")
     Anfragen.liste.clear()
     r.starten()
     print("      " + r.ergebnis())
@@ -332,12 +333,12 @@ alt = subprocess.run(["git", "-C", str(WURZEL), "show",
                       "v0.5.5:devarenu-llama.service.vorlage"],
                      capture_output=True, text=True)
 if alt.returncode == 0:
-    (r.kopie / "devarenu-llama.service.vorlage").write_text(alt.stdout)
+    (r.kopie / "system" / "devarenu-llama.service.vorlage").write_text(alt.stdout)
     r.starten()
     unit = (r.ort / "units" / "devarenu-llama.service").read_text()
     pruefe("Ausgangslage: Unit von 0.5.5, ohne --cache-ram", False,
            "--cache-ram" in unit or "ExecStartPost" in unit)
-    shutil.copy2(r.ort / "vorlage-neu", r.kopie / "devarenu-llama.service.vorlage")
+    shutil.copy2(r.ort / "vorlage-neu", r.kopie / "system" / "devarenu-llama.service.vorlage")
     Anfragen.liste.clear()
     r.starten()
     print("      " + r.ergebnis())

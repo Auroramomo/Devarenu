@@ -194,7 +194,7 @@ try:
     devarenu = subprocess.run(
         ["sed", "-e", f"s|@ORDNER@|{ordner}|g", "-e",
          f"s|@BENUTZER@|{benutzer}|g", "-e", f"s|@PORT@|{port}|g",
-         str(WURZEL / "devarenu.service.vorlage")],
+         str(WURZEL / "system" / "devarenu.service.vorlage")],
         capture_output=True, text=True, check=True).stdout
     pruefe("devarenu: ExecStartPre wartet auf Whisper-CUDA",
            f"ExecStartPre=-{ordner}/.venv/bin/python -u {ordner}/"
@@ -240,7 +240,7 @@ try:
             ["sed", "-e", f"s|@ORDNER@|{WURZEL}|g", "-e",
              f"s|@BENUTZER@|{os.environ.get('USER', 'root')}|g",
              "-e", "s|@PORT@|8000|g",
-             str(WURZEL / "devarenu.service.vorlage")],
+             str(WURZEL / "system" / "devarenu.service.vorlage")],
             capture_output=True, text=True, check=True).stdout
         (uo / "devarenu.service").write_text(hier)
         (uo / "devarenu-llama.service").write_text(

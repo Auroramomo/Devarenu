@@ -162,7 +162,7 @@ pruefe("fertig wird trotzdem gemeldet", True,
        server._abschluss["fertig"].is_set())
 
 print("\n\033[1m== 5. Die Unit und der Quelltext\033[0m")
-vorlage = (WURZEL / "devarenu.service.vorlage").read_text(encoding="utf-8")
+vorlage = (WURZEL / "system" / "devarenu.service.vorlage").read_text(encoding="utf-8")
 m = re.search(r"^TimeoutStopSec=(\d+)$", vorlage, re.M)
 pruefe("TimeoutStopSec steht in der Vorlage", True, bool(m))
 grenze = server.ABSCHALT_NOTAUSGANG_S + server.ABSCHALT_NACHFRIST_S

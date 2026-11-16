@@ -1200,7 +1200,7 @@ def _units_veraltet(befunde):
     veraltet = []
     for unit, vorlage in paare:
         ziel = Path("/etc/systemd/system") / unit
-        quelle = ordner / vorlage
+        quelle = ordner / "system" / vorlage
         if not ziel.exists() or not quelle.exists():
             continue
         # Verglichen werden die ExecStart-Zeilen, nicht die ganze

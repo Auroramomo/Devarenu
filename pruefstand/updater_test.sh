@@ -277,7 +277,7 @@ ALT="$(git -C "$R" rev-parse HEAD)"
 
 # 0.3.0: neuer Kern, neue Logik, neue Fassung.
 cp "$ECHT/stick_update.sh" "$ECHT/aktualisierung.sh" "$ECHT/gesundheit.sh" "$R/"
-cp "$ECHT/stick.udev.vorlage" "$R/"
+mkdir -p "$R/system"; cp "$ECHT/system/stick.udev.vorlage" "$R/system/"
 echo "0.3.0" > "$R/VERSION"
 echo "neu" > "$R/etwas.txt"
 git -C "$R" add -A >/dev/null; git -C "$R" commit -q -m 0.3.0
@@ -332,7 +332,7 @@ pruefe "und scheitert sauber am fehlenden Geraet" "ja" \
 # den gewohnten Weg -- aber mit umgebogenen Zielen, damit nichts unter
 # /etc angefasst wird.
 R="$BASIS/r10"; bau_repo "$R"
-cp "$ECHT"/devarenu*.vorlage "$ECHT/stick.udev.vorlage" "$R/"
+mkdir -p "$R/system"; cp "$ECHT"/system/*.vorlage "$R/system/"
 git -C "$R" add -A >/dev/null; git -C "$R" commit -q -m vorlagen
 ALT="$(git -C "$R" rev-parse HEAD)"
 echo "0.3.0" > "$R/VERSION"
@@ -363,7 +363,7 @@ pruefe "der Timer blieb unangetastet (er hat sich nie geaendert)" "0" \
 pruefe "systemd wurde neu geladen" "1" \
   "$(grep -c 'daemon-reload' "$BASIS/systemctl.log" || true)"
 pruefe "die udev-Regel wurde nachgezogen" "0" \
-  "$(cmp -s "$ECHT/stick.udev.vorlage" "$UR" && echo 0 || echo 1)"
+  "$(cmp -s "$ECHT/system/stick.udev.vorlage" "$UR" && echo 0 || echo 1)"
 pruefe "und udev wurde angestossen" "1" \
   "$(grep -c 'udevadm control' "$BASIS/systemctl.log" || true)"
 

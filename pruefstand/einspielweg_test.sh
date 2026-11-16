@@ -378,8 +378,8 @@ for start in $VON; do
   # Die neuen Units von 0.4.0 muessen im Baum liegen -- geschrieben
   # werden sie nur auf einem Rechner, der als Dienst laeuft.
   pruefe "die neuen Unit-Vorlagen sind da" "ja" \
-    "$([ -f "$ZIEL/devarenu-onlineupdate.service.vorlage" ] \
-      && [ -f "$ZIEL/devarenu-onlineupdate.timer.vorlage" ] \
+    "$([ -f "$ZIEL/system/devarenu-onlineupdate.service.vorlage" ] \
+      && [ -f "$ZIEL/system/devarenu-onlineupdate.timer.vorlage" ] \
       && echo ja || echo nein)"
   pruefe "und die neuen Dateien von 0.4.0" "ja" \
     "$([ -f "$ZIEL/zaehlung.json" ] && [ -f "$ZIEL/testmodus.py" ] \
@@ -413,7 +413,7 @@ for start in $VON; do
       "$(grep '^TimeoutStartSec=' "$U" 2>/dev/null)"
     pruefe "  gleich der Vorlage des neuen Stands" "ja" \
       "$(sed -e "s|@ORDNER@|$ZIEL|g" -e "s|@BENUTZER@|$(id -un)|g" \
-             -e "s|@PORT@|8000|g" "$ZIEL/devarenu.service.vorlage" \
+             -e "s|@PORT@|8000|g" "$ZIEL/system/devarenu.service.vorlage" \
          | cmp -s - "$U" && echo ja || echo nein)"
     pruefe "  systemd neu geladen" "ja" \
       "$(grep -q 'systemd neu geladen' "$BASIS/lauf-$start.txt" \
@@ -428,7 +428,7 @@ for start in $VON; do
          && echo ja || echo nein)"
     pruefe "  gleich der Vorlage des neuen Stands" "ja" \
       "$(sed -e "s|@ORDNER@|$ZIEL|g" -e "s|@BENUTZER@|$(id -un)|g" \
-             -e "s|@PORT@|8000|g" "$ZIEL/devarenu.service.vorlage" \
+             -e "s|@PORT@|8000|g" "$ZIEL/system/devarenu.service.vorlage" \
          | cmp -s - "$U" && echo ja || echo nein)"
     pruefe "  mit Stoppfrist 30 s" "TimeoutStopSec=30" \
       "$(grep '^TimeoutStopSec=' "$U" 2>/dev/null)"

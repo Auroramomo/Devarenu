@@ -464,7 +464,7 @@ def programm_pruefen():
 # --------------------------------------------------------------- Unit
 
 def unit_text():
-    vorlage = (BASIS / "devarenu-llama.service.vorlage").read_text(
+    vorlage = (BASIS / "system" / "devarenu-llama.service.vorlage").read_text(
         encoding="utf-8")
     url = sprachmodell.llama_url()
     port = url.rsplit(":", 1)[1].split("/")[0]

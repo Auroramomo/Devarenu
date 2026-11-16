@@ -185,7 +185,7 @@ a = subprocess.run(
          "DEVARENU_ENDE_ORDNER": "/proc/gibt/es/nicht"},
     capture_output=True, text=True, timeout=30)
 pruefe("laesst sich nichts schreiben: trotzdem 0", 0, a.returncode)
-vorlage = (WURZEL / "devarenu.service.vorlage").read_text(encoding="utf-8")
+vorlage = (WURZEL / "system" / "devarenu.service.vorlage").read_text(encoding="utf-8")
 pruefe("die Unit ruft es nach jedem Ende, mit '-'", True,
        "ExecStopPost=-@ORDNER@/.venv/bin/python @ORDNER@/dienst_ende.py"
        in vorlage)

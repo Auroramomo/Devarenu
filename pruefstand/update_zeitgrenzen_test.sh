@@ -28,7 +28,7 @@
 
 set -u
 ECHT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VORLAGEN="${DEVARENU_VORLAGEN:-$ECHT}"
+VORLAGEN="${DEVARENU_VORLAGEN:-$ECHT/system}"
 
 GRUEN="\033[32m"; ROT="\033[31m"; AUS="\033[0m"
 FEHLER=0

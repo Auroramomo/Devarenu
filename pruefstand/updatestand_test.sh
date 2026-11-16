@@ -220,8 +220,8 @@ titel "7) Der Stick-Kern: Ruecksprung steht in stand.json"
 R="$BASIS/r7"; mkdir -p "$R"
 git -C "$R" init -q .
 git -C "$R" config user.email t@t; git -C "$R" config user.name t
-cp "$ECHT/stick_update.sh" "$ECHT/aktualisierung.sh" "$ECHT/gesundheit.sh" \
-   "$ECHT/stick.udev.vorlage" "$R/"
+cp "$ECHT/stick_update.sh" "$ECHT/aktualisierung.sh" "$ECHT/gesundheit.sh" "$R/"
+mkdir -p "$R/system"; cp "$ECHT/system/stick.udev.vorlage" "$R/system/"
 echo "0.4.0" > "$R/VERSION"; echo "fastapi" > "$R/requirements.txt"
 mkdir -p "$R/.venv/bin"; ln -sf "$(command -v python3)" "$R/.venv/bin/python"
 git -C "$R" add -A >/dev/null; git -C "$R" commit -q -m 0.4.0

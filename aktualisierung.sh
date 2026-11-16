@@ -359,9 +359,9 @@ for paar in "devarenu.service:devarenu.service.vorlage" \
   unit="${paar%%:*}"; vorlage="${paar#*:}"
   ziel="$UNIT_ORDNER/$unit"
   [ -f "$ziel" ] || continue          # nicht eingerichtet, nichts zu tun
-  [ -f "$ORDNER/$vorlage" ] || continue
+  [ -f "$ORDNER/system/$vorlage" ] || continue
   neu="$(sed -e "s|@ORDNER@|$ORDNER|g" -e "s|@BENUTZER@|$BENUTZER|g" \
-             -e "s|@PORT@|${DEVARENU_PORT:-8000}|g" "$ORDNER/$vorlage")"
+             -e "s|@PORT@|${DEVARENU_PORT:-8000}|g" "$ORDNER/system/$vorlage")"
   if [ "$neu" != "$(cat "$ziel")" ]; then
     printf '%s\n' "$neu" > "$ziel"
     chmod 644 "$ziel"
@@ -389,9 +389,9 @@ if [ -f "$UNIT_ORDNER/devarenu.service" ]; then
               "devarenu-onlineupdate.timer:devarenu-onlineupdate.timer.vorlage"; do
     unit="${paar%%:*}"; vorlage="${paar#*:}"
     ziel="$UNIT_ORDNER/$unit"
-    [ -f "$ORDNER/$vorlage" ] || continue
+    [ -f "$ORDNER/system/$vorlage" ] || continue
     neu="$(sed -e "s|@ORDNER@|$ORDNER|g" -e "s|@BENUTZER@|$BENUTZER|g" \
-               -e "s|@PORT@|${DEVARENU_PORT:-8000}|g" "$ORDNER/$vorlage")"
+               -e "s|@PORT@|${DEVARENU_PORT:-8000}|g" "$ORDNER/system/$vorlage")"
     # Ob sie NEU ist, wird vor dem Schreiben festgehalten: nur neue
     # Units werden gleich scharf gemacht. Wer eine bestehende
     # absichtlich abgeschaltet hat, soll sie nicht bei jedem Update
@@ -434,9 +434,9 @@ done
 # erst bei der naechsten Aenderung aufgefallen waere, und dann als
 # "der Stick wird nicht mehr erkannt". Ohne Erkennung gibt es auch kein
 # Update mehr, das sie nachtraeglich reparieren koennte.
-if [ -f "$UDEV_REGEL" ] && [ -f "$ORDNER/stick.udev.vorlage" ]; then
-  if ! cmp -s "$ORDNER/stick.udev.vorlage" "$UDEV_REGEL"; then
-    cp "$ORDNER/stick.udev.vorlage" "$UDEV_REGEL"
+if [ -f "$UDEV_REGEL" ] && [ -f "$ORDNER/system/stick.udev.vorlage" ]; then
+  if ! cmp -s "$ORDNER/system/stick.udev.vorlage" "$UDEV_REGEL"; then
+    cp "$ORDNER/system/stick.udev.vorlage" "$UDEV_REGEL"
     chmod 644 "$UDEV_REGEL"
     gut "udev-Regel neu geschrieben"
     # Kein Abbruchgrund: udev liest seine Regeln spaetestens beim

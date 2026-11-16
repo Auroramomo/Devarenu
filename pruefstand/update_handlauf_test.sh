@@ -219,7 +219,7 @@ done
 pruefe "alle Units gleich der neuen Vorlage" "" \
   "$(for u in $UNITS; do
        sed -e "s|@ORDNER@|$(cd "$ZIEL" && pwd)|g" -e "s|@BENUTZER@|$(id -un)|g" \
-           -e "s|@PORT@|8000|g" "$ZIEL/$u.vorlage" \
+           -e "s|@PORT@|8000|g" "$ZIEL/system/$u.vorlage" \
          | cmp -s - "$BASIS/units-ollama/$u" || printf '%s ' "$u"
      done)"
 pruefe "systemd wurde neu geladen" "ja" \

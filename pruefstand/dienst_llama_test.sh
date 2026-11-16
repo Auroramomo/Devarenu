@@ -25,7 +25,7 @@ titel() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 ohne_kommentar() { grep -v '^\s*#' "$1"; }
 
 titel "1) Die Vorlage"
-V="$ECHT/devarenu-llama.service.vorlage"
+V="$ECHT/system/devarenu-llama.service.vorlage"
 pruefe "es gibt sie" ja "$([ -f "$V" ] && echo ja || echo nein)"
 pruefe "nur 127.0.0.1" ja "$(grep -q -- '--host 127.0.0.1 ' "$V" && echo ja || echo nein)"
 pruefe "Werte aus B3: -c 16384 -np 4" ja \
