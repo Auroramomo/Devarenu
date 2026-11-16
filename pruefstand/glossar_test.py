@@ -61,7 +61,7 @@ def lies(pfad):
         return list(csv.DictReader(f, delimiter=";"))
 
 
-ALT = WURZEL / "glossar_v0.4.csv"
+ALT = WURZEL / "daten" / "glossar_v0.4.csv"
 # Die aktive Fassung, nicht eine fest eingetragene. Bis 0.4.1 stand
 # hier "glossar_v0.9.csv" -- und jede neue Fassung liess diesen
 # Prüflauf fallen, obwohl an ihr nichts falsch war. Was zu prüfen ist,
@@ -77,7 +77,7 @@ pruefe("config zeigt auf eine Glossardatei", True,
 pruefe("die Datei liegt da", True, NEU.exists())
 pruefe("die alte Fassung bleibt liegen", True, ALT.exists())
 pruefe("die Vorgängerfassung liegt auch noch da", True,
-       (WURZEL / "glossar_v0.9.csv").exists())
+       (WURZEL / "daten" / "glossar_v0.9.csv").exists())
 
 g = Glossar.laden(NEU)
 pruefe("es ist eine Zielsprache", True, "es" in g.sprachen)

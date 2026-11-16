@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """Zwei Glossarfassungen vergleichen -- je Sprache, Satz für Satz.
 
-    python werkzeuge/glossar_vergleich.py glossar_v0.4.csv glossar_v0.9.csv
+    python werkzeuge/glossar_vergleich.py daten/glossar_v0.4.csv daten/glossar_v0.9.csv
     python werkzeuge/glossar_vergleich.py alt.csv neu.csv --sprachen en,ru,fa
 
 WOFÜR
@@ -52,7 +52,7 @@ GRUEN, ROT, GELB, BLAU, AUS = (
 def korpus(pfade):
     """Die Testsätze plus alle deutschen Formen beider Fassungen."""
     saetze = []
-    datei = WURZEL / "testsaetze_v0.4.csv"
+    datei = WURZEL / "daten" / "testsaetze_v0.4.csv"
     if datei.exists():
         with io.open(datei, encoding="utf-8-sig", newline="") as f:
             for z in csv.DictReader(f, delimiter=";"):

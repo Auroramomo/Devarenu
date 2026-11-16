@@ -2705,7 +2705,7 @@ Zum Umschalten gehört dreierlei, und alles drei ist getan:
 3. **Der Vergleichslauf** ist ein Werkzeug und ein Prüfstandfall:
 
    ```fish
-   python werkzeuge/glossar_vergleich.py glossar_v0.4.csv glossar_v0.9.csv
+   python werkzeuge/glossar_vergleich.py daten/glossar_v0.4.csv daten/glossar_v0.9.csv
    ```
 
    Verglichen wird nicht die Datei, sondern das Ergebnis: der Text, den

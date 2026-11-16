@@ -385,7 +385,7 @@ for start in $VON; do
     "$([ -f "$ZIEL/zaehlung.json" ] && [ -f "$ZIEL/testmodus.py" ] \
       && [ -f "$ZIEL/sichern.sh" ] && echo ja || echo nein)"
   pruefe "das aktive Glossar liegt dabei" "ja" \
-    "$([ -f "$ZIEL/glossar_v0.9.csv" ] && echo ja || echo nein)"
+    "$([ -f "$ZIEL/daten/glossar_v0.9.csv" ] && echo ja || echo nein)"
 
   # Der Umstieg auf llama-server (28.10.2026): die NEUE
   # aktualisierung.sh stoesst ihn am Ende an, gleich von welcher

@@ -92,7 +92,7 @@ for t in PERSON:
 print("\n3. Die Uebersetzungen sind nicht angefasst")
 # Genau das war die Bedingung: nur die Bedingung aendern, nicht die
 # gegengelesenen Werte.
-alt = Glossar.laden(WURZEL / "glossar_v1.0.csv")
+alt = Glossar.laden(WURZEL / "daten" / "glossar_v1.0.csv")
 nach_id = {e.id: e for e in alt.eintraege}
 for kennung in ("A021", "D028"):
     neu = next(e for e in g.eintraege if e.id == kennung)

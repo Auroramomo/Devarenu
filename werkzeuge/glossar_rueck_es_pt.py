@@ -54,8 +54,8 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 WURZEL = Path(__file__).resolve().parent.parent
-QUELLE = WURZEL / "glossar_v0.8.csv"
-ZIEL = WURZEL / "glossar_v0.9.csv"
+QUELLE = WURZEL / "daten" / "glossar_v0.8.csv"
+ZIEL = WURZEL / "daten" / "glossar_v0.9.csv"
 AUSWAHL = WURZEL / "pruefung" / "auswahl_es_pt.csv"
 RUECK = {
     "es": WURZEL / "pruefung" / "rueck_es" / "Spanische_Fachbegriffe_pruefen.docx",
