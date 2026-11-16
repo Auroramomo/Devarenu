@@ -239,7 +239,7 @@ subprocess.run(["git", "clone", "-q", str(ORD / "stick.bundle"),
                 str(ziel_repo)], check=True)
 pruefe("im Klon aus dem Buendel liegt keine Marke", False,
        (ziel_repo / "ENTWICKLUNG").exists())
-sb = (WURZEL / "stick_bauen.sh").read_text(encoding="utf-8")
+sb = (WURZEL / "werkzeuge" / "stick_bauen.sh").read_text(encoding="utf-8")
 pruefe("stick_bauen.sh packt das Repo als Buendel", True,
        "git bundle create" in sb)
 pruefe("und nennt die Marke nirgends", False, "ENTWICKLUNG" in sb)

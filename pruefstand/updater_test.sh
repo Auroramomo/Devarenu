@@ -434,7 +434,8 @@ printf '\n\033[1m== 12) Der ganze Weg des Helfers: ZIP -> Windows -> Stick -> ge
 R="$BASIS/r12"; bau_repo "$R"
 mkdir -p "$R/.venv/bin"
 ln -sf "$(command -v python3)" "$R/.venv/bin/python"
-cp "$ECHT/stick_update.sh" "$ECHT/stick_bauen.sh" "$ECHT/bootstrap.sh" "$R/"
+cp "$ECHT/stick_update.sh" "$ECHT/bootstrap.sh" "$R/"
+mkdir -p "$R/werkzeuge"; cp "$ECHT/werkzeuge/stick_bauen.sh" "$R/werkzeuge/"
 
 # Ein eigener Freigabeschluessel, nur fuer diesen Lauf.
 SCHL="$BASIS/pruefschluessel"
@@ -455,7 +456,7 @@ git -C "$R" tag -s v0.3.0 -m "Devarenu 0.3.0"
 # heisst es immer Devarenu-Update.zip -- der Link .../releases/latest/
 # download/Devarenu-Update.zip zeigt so auf die neueste Fassung.
 ZIP="$BASIS/Devarenu-Update.zip"
-BAU="$(cd "$R" && bash stick_bauen.sh --zip "$BASIS" --ohne-wheels 2>&1)" || true
+BAU="$(cd "$R" && bash werkzeuge/stick_bauen.sh --zip "$BASIS" --ohne-wheels 2>&1)" || true
 pruefe "das ZIP wurde gebaut, unter dem festen Namen" "ja" \
   "$([ -s "$ZIP" ] && echo ja || echo nein)"
 pruefe "die Dateien liegen im ZIP ganz oben" "ja" \

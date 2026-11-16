@@ -602,7 +602,7 @@ def main():
     # soll auf EINE Seite passen. Wird sie laenger, bricht der Bau ab,
     # und dann werden aeltere Fassungen zusammengefasst statt eine
     # zweite Seite anzufangen.
-    versionen = hier.parent / "VERSIONEN.md"
+    versionen = hier.parent / "doku" / "VERSIONEN.md"
     if versionen.exists():
         bauen([(versionen, "")], hier / "Devarenu-Fassungen.pdf",
               "Die Fassungen", [], einblatt=True)

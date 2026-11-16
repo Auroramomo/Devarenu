@@ -48,7 +48,7 @@ sind.
 ## Einmal aufsetzen
 
 ```fish
-bash vm_pruefstand.sh --vorbedingungen
+bash werkzeuge/vm_pruefstand.sh --vorbedingungen
 ```
 
 Sagt, was fehlt, und nennt den Befehl dazu. **Es installiert nichts und
@@ -60,7 +60,7 @@ Gebraucht werden `qemu-full`, `libvirt`, `virt-install`, ein lesbares
 [cachyos.org/download](https://cachyos.org/download/)).
 
 ```fish
-bash vm_pruefstand.sh --anlegen --iso ~/Downloads/cachyos-....iso
+bash werkzeuge/vm_pruefstand.sh --anlegen --iso ~/Downloads/cachyos-....iso
 ```
 
 Legt eine VM mit **zwei Netzwerkkarten** an:
@@ -96,7 +96,7 @@ erste verändert hat — und dann sagt „geht" wenig.
 ## Ein Update testen
 
 ```fish
-bash vm_pruefstand.sh --update v0.4.0
+bash werkzeuge/vm_pruefstand.sh --update v0.4.0
 ```
 
 Setzt die VM auf den Schnappschuss zurück, startet sie und nennt die
@@ -155,10 +155,10 @@ sagt jederzeit, ob er greift und warum.
 ## Aufräumen
 
 ```fish
-bash vm_pruefstand.sh --zeigen
+bash werkzeuge/vm_pruefstand.sh --zeigen
 ```
 ```fish
-bash vm_pruefstand.sh --weg
+bash werkzeuge/vm_pruefstand.sh --weg
 ```
 
 Fragt nach, bevor es löscht. Das isolierte Netz bleibt stehen — es

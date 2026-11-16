@@ -165,13 +165,13 @@ Anleitung und kein Gerät.
 **Wie man es prüft:**
 
 ```fish
-bash vm_pruefstand.sh --vorbedingungen
+bash werkzeuge/vm_pruefstand.sh --vorbedingungen
 ```
 ```fish
-bash vm_pruefstand.sh --anlegen --iso ~/Downloads/cachyos-....iso
+bash werkzeuge/vm_pruefstand.sh --anlegen --iso ~/Downloads/cachyos-....iso
 ```
 ```fish
-bash vm_pruefstand.sh --update v0.4.1
+bash werkzeuge/vm_pruefstand.sh --update v0.4.1
 ```
 
 Erledigt ist der Punkt, wenn **ein Update dort gelaufen ist, bevor es

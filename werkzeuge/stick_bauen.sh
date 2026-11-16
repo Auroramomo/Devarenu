@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Einen Update-Stick fuer die Gemeinderechner bauen. Laeuft zuhause.
 #
-#   bash stick_bauen.sh /run/media/name/STICK
-#   bash stick_bauen.sh /run/media/name/STICK --python 3.12
+#   bash werkzeuge/stick_bauen.sh /run/media/name/STICK
+#   bash werkzeuge/stick_bauen.sh /run/media/name/STICK --python 3.12
 #
 # Ohne --python gilt 3.14 -- die Fassung auf dem Gemeinderechner.
-#   bash stick_bauen.sh /run/media/name/STICK --ohne-wheels
+#   bash werkzeuge/stick_bauen.sh /run/media/name/STICK --ohne-wheels
 #
 # OHNE STICK, als ZIP zum Verschicken oder Hochladen:
-#   bash stick_bauen.sh --zip ~/Ablage
+#   bash werkzeuge/stick_bauen.sh --zip ~/Ablage
 # schreibt IMMER ~/Ablage/Devarenu-Update.zip (seit 0.5.2 fester Name:
 # github.com/Auroramomo/Devarenu/releases/latest/download/Devarenu-Update.zip
 # zeigt so immer auf die neueste Fassung). Ab 0.5.2 liest der Rechner
@@ -24,11 +24,11 @@
 # enthaelt darum keine Wheels "nvidia_*" und keine CUDA-Laufzeit fuer
 # llama-server. Der Rechner holt sie bei Bedarf aus der Originalquelle
 # (PyPI, ggml-org), gegen sha256. Ein privater Stick mit allem:
-#   bash stick_bauen.sh --zip ~/Ablage --mit-fremdteilen
+#   bash werkzeuge/stick_bauen.sh --zip ~/Ablage --mit-fremdteilen
 #
-#   bash stick_bauen.sh --nur-constraints          nach jeder Aenderung an
+#   bash werkzeuge/stick_bauen.sh --nur-constraints          nach jeder Aenderung an
 #                                               requirements.txt
-#   bash stick_bauen.sh --nur-sperre               danach: pakete.sperre
+#   bash werkzeuge/stick_bauen.sh --nur-sperre               danach: pakete.sperre
 #                                               (jedes Wheel mit sha256)
 #
 # GROSSE TEILE (Sprachmodell, Spracherkennung, Stimmen)
@@ -52,7 +52,7 @@
 # Gepusht wird hier nichts. Das Tag setzt und veroeffentlicht ein Mensch.
 
 set -u
-ORDNER="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ORDNER="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ORDNER"
 
 blau() { printf '\n\033[1;34m== %s\033[0m\n' "$1"; }
@@ -153,7 +153,7 @@ print(f"   {len(paare)} Pakete, davon {len(direkt & set(paare))} direkt angeford
 PYCODE
   gut "constraints.txt neu geschrieben"
   warn "Der Kommentarkopf der Datei bleibt stehen. Nachsehen, ob er noch stimmt."
-  info "Danach:  bash stick_bauen.sh --nur-sperre"
+  info "Danach:  bash werkzeuge/stick_bauen.sh --nur-sperre"
   exit 0
 fi
 

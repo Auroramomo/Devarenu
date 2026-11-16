@@ -63,13 +63,13 @@ pruefe("er traegt config.UPDATE_ZIP_LINK", True,
        "segno.make(config.UPDATE_ZIP_LINK" in quelle)
 
 print("\n== 3) Bauen und Hochladen")
-bau = (WURZEL / "stick_bauen.sh").read_text(encoding="utf-8")
+bau = (WURZEL / "werkzeuge" / "stick_bauen.sh").read_text(encoding="utf-8")
 pruefe("stick_bauen.sh: fester Name", True,
        'ZIP_NAME="Devarenu-Update.zip"' in bau
        and 'ZIEL_ZIP="$(cd "$ZIEL_ZIP" && pwd)/$ZIP_NAME"' in bau)
 pruefe("und --mit-fremdteilen fuer einen privaten Stick", True,
        "--mit-fremdteilen)  MIT_FREMDTEILEN=ja" in bau)
-rel = WURZEL / "release_zip.sh"
+rel = WURZEL / "werkzeuge" / "release_zip.sh"
 text = rel.read_text(encoding="utf-8") if rel.exists() else ""
 pruefe("release_zip.sh gibt es", True, rel.exists())
 pruefe("es sieht ins fertige ZIP nach NVIDIA-Dateien", True,

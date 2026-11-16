@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Die virtuelle Testmaschine: anlegen, pruefen, wegwerfen.
 #
-#   bash vm_pruefstand.sh --vorbedingungen   was fehlt noch? (ohne sudo)
-#   bash vm_pruefstand.sh --anlegen          VM aus einer CachyOS-ISO
-#   bash vm_pruefstand.sh --update <tag>     Update dort einspielen und pruefen
-#   bash vm_pruefstand.sh --zeigen           Zustand der VM
-#   bash vm_pruefstand.sh --weg              VM und Platte loeschen
+#   bash werkzeuge/vm_pruefstand.sh --vorbedingungen   was fehlt noch? (ohne sudo)
+#   bash werkzeuge/vm_pruefstand.sh --anlegen          VM aus einer CachyOS-ISO
+#   bash werkzeuge/vm_pruefstand.sh --update <tag>     Update dort einspielen und pruefen
+#   bash werkzeuge/vm_pruefstand.sh --zeigen           Zustand der VM
+#   bash werkzeuge/vm_pruefstand.sh --weg              VM und Platte loeschen
 #
 #   --name devarenu-test   anderer VM-Name
 #   --iso /pfad/zur.iso    andere Installationsquelle
@@ -33,7 +33,7 @@
 # Systemdienste anfasst, laeuft einmal am falschen Rechner.
 
 set -u
-ORDNER="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ORDNER="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 NAME="devarenu-test"
 ISO=""
@@ -147,7 +147,7 @@ vorbedingungen() {
 
   blau "Ergebnis"
   if [ "$mangel" = 0 ]; then
-    gut "Alles da. Weiter mit:  bash vm_pruefstand.sh --anlegen --iso ..."
+    gut "Alles da. Weiter mit:  bash werkzeuge/vm_pruefstand.sh --anlegen --iso ..."
     return 0
   fi
   warn "Es fehlt etwas (siehe oben). Nichts angefasst."
@@ -158,12 +158,12 @@ vorbedingungen() {
 anlegen() {
   blau "Testmaschine $NAME anlegen"
   vorbedingungen >/dev/null || { fehl "Vorbedingungen nicht erfuellt."
-    info "Nachsehen:  bash vm_pruefstand.sh --vorbedingungen"; return 1; }
+    info "Nachsehen:  bash werkzeuge/vm_pruefstand.sh --vorbedingungen"; return 1; }
   [ -n "$ISO" ] && [ -f "$ISO" ] || { fehl "--iso fehlt."; return 1; }
 
   if $VIRSH dominfo "$NAME" >/dev/null 2>&1; then
     fehl "Eine VM \"$NAME\" gibt es schon."
-    info "Erst weg:  bash vm_pruefstand.sh --weg --name $NAME"
+    info "Erst weg:  bash werkzeuge/vm_pruefstand.sh --weg --name $NAME"
     return 1
   fi
 
@@ -223,10 +223,10 @@ ENDE
 update() {
   blau "Update auf der Testmaschine pruefen"
   [ -n "$TAG" ] || { fehl "Kein Tag genannt."
-    info "So:  bash vm_pruefstand.sh --update v0.4.0"; return 1; }
+    info "So:  bash werkzeuge/vm_pruefstand.sh --update v0.4.0"; return 1; }
   if ! $VIRSH dominfo "$NAME" >/dev/null 2>&1; then
     fehl "Keine VM \"$NAME\"."
-    info "Anlegen:  bash vm_pruefstand.sh --anlegen --iso ..."
+    info "Anlegen:  bash werkzeuge/vm_pruefstand.sh --anlegen --iso ..."
     return 1
   fi
 

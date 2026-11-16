@@ -71,13 +71,13 @@ print("\n== 4) Lizenztexte im ZIP, Pruefung vor dem Hochladen")
 apache = WURZEL / "lizenzen" / "Apache-2.0.txt"
 pruefe("lizenzen/Apache-2.0.txt liegt da", True,
        apache.exists() and "Apache License" in apache.read_text()[:200])
-bau = (WURZEL / "stick_bauen.sh").read_text(encoding="utf-8")
+bau = (WURZEL / "werkzeuge" / "stick_bauen.sh").read_text(encoding="utf-8")
 pruefe("stick_bauen.sh legt LIZENZEN.md und lizenzen/ ins ZIP", True,
        'git show "$TAG:LIZENZEN.md" > "$STICK/LIZENZEN.md.neu"' in bau
        and 'git ls-tree --name-only "$TAG" lizenzen/' in bau)
 pruefe("und nimmt die nicht oeffentlichen Wheels heraus", True,
        "sperre_pruefen.py\" \\\n                     --nicht-oeffentlich" in bau)
-rel = (WURZEL / "release_zip.sh").read_text(encoding="utf-8")
+rel = (WURZEL / "werkzeuge" / "release_zip.sh").read_text(encoding="utf-8")
 pruefe("release_zip.sh prueft das fertige ZIP auf alle nicht oeffentlichen "
        "Wheels und teile/", True,
        "--nicht-oeffentlich pakete.sperre" in rel and "^teile/" in rel)

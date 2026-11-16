@@ -86,7 +86,7 @@ Hat der Raum keine Leitung, bringt ein **voller Stick** dieselben
 Dateien mit. Gebaut wird er dort, wo eine Leitung liegt:
 
 ```fish
-bash stick_bauen.sh /pfad/zum/stick --voll
+bash werkzeuge/stick_bauen.sh /pfad/zum/stick --voll
 ```
 
 Er trägt dann `teile/` mit allem, was `teile.json` nennt: jede Stimme

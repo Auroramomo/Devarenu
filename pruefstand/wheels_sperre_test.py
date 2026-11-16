@@ -123,7 +123,7 @@ pruefe("aktualisierung.sh installiert mit --require-hashes aus pakete.sperre",
        True, "--require-hashes" in akt and 'SPERRE="$ORDNER/pakete.sperre"' in akt)
 pruefe("fehlende Pakete nur von PyPI und nur mit Hash", True,
        "pypi_erreichbar && pip_sicher" in akt)
-bau = (WURZEL / "stick_bauen.sh").read_text(encoding="utf-8")
+bau = (WURZEL / "werkzeuge" / "stick_bauen.sh").read_text(encoding="utf-8")
 pruefe("stick_bauen.sh laedt nach der Sperre", True,
        "-r pakete.sperre --require-hashes" in bau)
 pruefe("und laesst NVIDIA ohne --mit-fremdteilen draussen", True,

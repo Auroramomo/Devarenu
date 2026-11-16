@@ -2,8 +2,8 @@
 # Devarenu-Update.zip bauen und an das GitHub-Release des Tags haengen
 # (0.5.2). Laeuft zuhause, NACH dem Tag und dem Push.
 #
-#   bash release_zip.sh              bauen, pruefen, hochladen
-#   bash release_zip.sh --trocken    bauen und pruefen, NICHT hochladen
+#   bash werkzeuge/release_zip.sh              bauen, pruefen, hochladen
+#   bash werkzeuge/release_zip.sh --trocken    bauen und pruefen, NICHT hochladen
 #
 # Danach zeigt
 #   https://github.com/Auroramomo/Devarenu/releases/latest/download/Devarenu-Update.zip
@@ -19,7 +19,7 @@
 # upd-dev.txt, bootstrap.sh, schluessel.erlaubt. KEINE NVIDIA-Dateien
 # (Weitergabe ungeklaert) -- geprueft, bevor irgendetwas hochgeht.
 set -u
-ORDNER="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ORDNER="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ORDNER"
 blau() { printf '\n\033[1;34m== %s\033[0m\n' "$*"; }
 gut()  { printf '   \033[32mok\033[0m   %s\n' "$*"; }
@@ -46,7 +46,7 @@ fi
 
 blau "Bauen"
 # Ohne --mit-fremdteilen, ohne grosse Teile: das oeffentliche ZIP.
-bash stick_bauen.sh --zip "$ABLAGE" || { fehl "stick_bauen.sh scheiterte"; exit 1; }
+bash werkzeuge/stick_bauen.sh --zip "$ABLAGE" || { fehl "stick_bauen.sh scheiterte"; exit 1; }
 ZIP="$ABLAGE/$NAME"
 [ -s "$ZIP" ] || { fehl "$ZIP fehlt"; exit 1; }
 
@@ -81,14 +81,14 @@ if [ "$TROCKEN" = ja ]; then
   blau "Trocken -- nichts hochgeladen"
   echo "   Hochladen waere:"
   echo "     gh release create $TAG $ZIP $ZIP.sha256 --repo $REPO \\"
-  echo "        --verify-tag --title \"Devarenu $VERSION\" --notes-file <Abschnitt aus VERSIONEN.md>"
+  echo "        --verify-tag --title \"Devarenu $VERSION\" --notes-file <Abschnitt aus doku/VERSIONEN.md>"
   exit 0
 fi
 
 blau "Hochladen"
 NOTIZEN="$ABLAGE/notizen.md"
 awk -v k="**$VERSION " 'index($0,k)==1{an=1;next} an&&/^\*\*[0-9]/{exit} an' \
-  VERSIONEN.md > "$NOTIZEN"
+  doku/VERSIONEN.md > "$NOTIZEN"
 printf '\nUpdate-Stick: %s unausgepackt oben auf einen USB-Stick kopieren\n(ab 0.5.2; aeltere Rechner: auspacken, Inhalt oben auf den Stick).\n' \
   "$NAME" >> "$NOTIZEN"
 if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then

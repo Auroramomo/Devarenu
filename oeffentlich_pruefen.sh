@@ -58,7 +58,7 @@ AUSNAHMEN=(
 
   # Platzhalter in einer Aufrufzeile. "name" ist nicht der Name eines
   # Menschen, sondern die Stelle, an der einer stehen wird.
-  "stick_bauen.sh:/run/media/name/STICK"
+  "werkzeuge/stick_bauen.sh:/run/media/name/STICK"
 )
 
 ausgenommen() {   # $1 = Datei, $2 = Fundtext

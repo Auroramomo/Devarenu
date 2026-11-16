@@ -1493,9 +1493,9 @@ Der Ollama-Ort wird nicht angenommen, sondern über
 ### Einen Stick bauen
 
 ```
-bash stick_bauen.sh /run/media/<name>/STICK               nur Code
-bash stick_bauen.sh /run/media/<name>/STICK --von v0.2.12  was sich änderte
-bash stick_bauen.sh /run/media/<name>/STICK --voll         alles
+bash werkzeuge/stick_bauen.sh /run/media/<name>/STICK               nur Code
+bash werkzeuge/stick_bauen.sh /run/media/<name>/STICK --von v0.2.12  was sich änderte
+bash werkzeuge/stick_bauen.sh /run/media/<name>/STICK --voll         alles
 ```
 
 Ohne `--von` oder `--voll` sind **keine** großen Teile dabei. Das ist
@@ -1526,7 +1526,7 @@ Wenn niemand vor Ort einen Stick bespielen kann — oder der Stick erst
 beim Helfer ankommt:
 
 ```
-bash stick_bauen.sh --zip ~/Devarenu-Stick-v0.3.0.zip
+bash werkzeuge/stick_bauen.sh --zip ~/Devarenu-Stick-v0.3.0.zip
 ```
 
 Kein echter Stick nötig. Die Dateien liegen im ZIP **ganz oben**, nicht
@@ -2870,7 +2870,7 @@ Bei jeder Fassung:
 - [ ] `git status` muss schweigen, bevor getaggt wird.
 - [ ] Signierter Tag, dann Stick bauen:
       ```
-      bash stick_bauen.sh /run/media/<name>/STICK
+      bash werkzeuge/stick_bauen.sh /run/media/<name>/STICK
       ```
       Ohne `--python` gilt 3.14 — die Fassung auf dem Gemeinderechner.
 
