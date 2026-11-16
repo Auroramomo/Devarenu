@@ -4932,7 +4932,7 @@ def app_bauen(lauf, basis, port=8000, tonquelle=None, kanalscan=None):
             antwort.delete_cookie(pultschutz.KEKS, path="/")
         return antwort
 
-    client = basis / "client.html"
+    client = web / "client.html"
 
     def schwelle_sichern():
         """Haelt die Mindestlautstaerke in zustand.json nach.

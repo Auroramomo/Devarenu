@@ -271,6 +271,15 @@ try:
             pruefe("   und die Fassung steht darin", True,
                    f'const SEITENFASSUNG = "{fassung}";'.encode() in inhalt)
 
+    # Die Hoererseite liegt seit 0.6.1 in web/client.html und kommt
+    # unter /. Erkannt an der Sprachwahl, wie in gesundheit.sh: die
+    # steht nur in client.html, nicht in der Startanzeige.
+    s, k, inhalt = holen(PORT, "/")
+    geprueft.add("client.html")
+    pruefe("/: 200", 200, s)
+    pruefe("/: die Hoererseite (mit der Sprachwahl)", True,
+           b'id="sprachwahl"' in inhalt)
+
     # Die Anmeldung kam schon in 0.5.1 mit 401 und ohne ETag: sie ist
     # eine Antwort auf "du darfst nicht", keine Seite zum Aufheben, und
     # ein Browser speichert 401 nicht. Das bleibt so -- geprueft wird,

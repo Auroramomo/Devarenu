@@ -31,7 +31,7 @@ function pruefe(was, erwartet, ist) {
 
 const umgebung = browserBauen();
 try {
-  skriptLaden(umgebung, join(WURZEL, "client.html"));
+  skriptLaden(umgebung, join(WURZEL, "web", "client.html"));
 } catch (e) {
   console.log(`   FEHL  client.html liess sich nicht laden: ${e.message}`);
   process.exit(1);

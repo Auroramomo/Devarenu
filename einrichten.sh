@@ -325,7 +325,7 @@ MANGEL=0
 for datei in server.py config.py zustand.py grafikkarte.py glossar.py \
              bibelstellen.py \
              skript_lesen.py namen_aus_bibel.py laengenfaktor.py \
-             tonhelfer.py selbsttest.py client.html \
+             tonhelfer.py selbsttest.py web/client.html \
              web/pult.html web/anmeldung.html web/qr.html; do
   if [ -f "$datei" ]; then gut "$datei"; else
     warn "$datei FEHLT"; MANGEL=1; fi

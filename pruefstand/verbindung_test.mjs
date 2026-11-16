@@ -37,7 +37,7 @@ const { browserBauen, skriptLaden } =
   await import("./browsernachbau.mjs");
 
 const umgebung = browserBauen();
-skriptLaden(umgebung, join(WURZEL, "client.html"));
+skriptLaden(umgebung, join(WURZEL, "web", "client.html"));
 const { Verbindung, zustand, SPRACHEN, TEXTE } = umgebung.__pruef;
 const doc = umgebung.document;
 

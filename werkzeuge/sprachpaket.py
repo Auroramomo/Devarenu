@@ -549,7 +549,7 @@ def texte_uebersetzen(sprache, modell):
 
 def ui_texte():
     """Die Texte der Zuhoererseite, deutsch, in Reihenfolge."""
-    h = (WURZEL / "client.html").read_text(encoding="utf-8")
+    h = (WURZEL / "web" / "client.html").read_text(encoding="utf-8")
     m = re.search(r"const TEXTE = \{(.*?)\n\};", h, re.S)
     if not m:
         return {}
@@ -969,7 +969,7 @@ def client_html_schreiben(sprache, texte):
     Vorhandene Sprachen bleiben unangetastet: gesucht wird der eigene
     Block, und nur der wird ersetzt. Gibt es ihn noch nicht, kommt er
     ans Ende -- vor die schliessende Klammer, nicht dahinter."""
-    p = WURZEL / "client.html"
+    p = WURZEL / "web" / "client.html"
     s = p.read_text(encoding="utf-8")
     block = f"  {sprache}:{{" + ",\n      ".join(
         f'{k}:"{_js(v)}"' for k, v in texte.items()) + "},\n"

@@ -353,7 +353,7 @@ try:
     adresse = f"http://127.0.0.1:{melder.server_address[1]}"
     threading.Thread(target=melder.serve_forever, daemon=True).start()
     einbauen(ordner / "web" / "pult.html", PULT_MESSEN, adresse)
-    einbauen(ordner / "client.html", HOERER_MESSEN, adresse)
+    einbauen(ordner / "web" / "client.html", HOERER_MESSEN, adresse)
 
     lauf = server_starten(ordner, PORT)
     if rufen(PORT, "/api/sprachen")[0] != 200:
@@ -363,7 +363,7 @@ try:
     # 4 Reiter, 8 Unterseiten, 3 Unteransichten.
     PULT_ANSICHTEN = 15
     # Start, Zuhoeren und jedes Blatt.
-    blaetter = (WURZEL / "client.html").read_text(encoding="utf-8") \
+    blaetter = (WURZEL / "web" / "client.html").read_text(encoding="utf-8") \
         .count("<dialog ")
     HOERER_ANSICHTEN = 2 + blaetter
 

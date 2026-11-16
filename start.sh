@@ -93,7 +93,7 @@ FEHLEND=""
 for datei in server.py config.py zustand.py grafikkarte.py glossar.py \
              bibelstellen.py \
              skript_lesen.py namen_aus_bibel.py laengenfaktor.py \
-             tonhelfer.py client.html \
+             tonhelfer.py web/client.html \
              web/pult.html web/anmeldung.html web/qr.html; do
   [ -f "$datei" ] || FEHLEND="$FEHLEND $datei"
 done

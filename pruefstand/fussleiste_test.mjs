@@ -10,7 +10,7 @@
 import { readFileSync } from "node:fs";
 import { browserBauen, skriptLaden } from "./browsernachbau.mjs";
 
-const SEITE = new URL("../client.html", import.meta.url).pathname;
+const SEITE = new URL("../web/client.html", import.meta.url).pathname;
 const QUELLE = readFileSync(SEITE, "utf8");
 const STIL = QUELLE.split("<style>")[1].split("</style>")[0];
 let fehler = 0;

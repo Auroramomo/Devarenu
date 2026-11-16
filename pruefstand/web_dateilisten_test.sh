@@ -30,7 +30,7 @@ ordner_bauen() {  # $1 Ordner, $2 die Datei, die fehlen soll
   rm -rf "$1"; mkdir -p "$1/web"
   for f in server.py config.py zustand.py grafikkarte.py glossar.py \
            bibelstellen.py skript_lesen.py namen_aus_bibel.py \
-           laengenfaktor.py tonhelfer.py selbsttest.py client.html $WEB; do
+           laengenfaktor.py tonhelfer.py selbsttest.py web/client.html $WEB; do
     : > "$1/$f"
   done
   rm -f "$1/$2"

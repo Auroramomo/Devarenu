@@ -38,7 +38,7 @@ import { createServer } from "node:http";
 import { ohneKarte } from "./firefox_ohne_karte.mjs";
 
 const WURZEL = new URL("../", import.meta.url).pathname;
-const SEITE = process.env.MITLAUFEN_SEITE || join(WURZEL, "client.html");
+const SEITE = process.env.MITLAUFEN_SEITE || join(WURZEL, "web", "client.html");
 // Alles Fluechtige unter .tmp, nicht unter /tmp.
 const ZWISCHEN = join(WURZEL, ".tmp/mitlaufen_test");
 mkdirSync(ZWISCHEN, { recursive: true });

@@ -40,7 +40,7 @@ const titel = (t) => console.log(`\n\x1b[1m== ${t}\x1b[0m`);
 const warten = () => new Promise((f) => setTimeout(f, 0));
 
 // Die Seite so, wie der Server sie ausliefert: mit eingesetzter Fassung.
-const roh = readFileSync(WURZEL + "client.html", "utf8");
+const roh = readFileSync(WURZEL + "web/client.html", "utf8");
 const ordner = WURZEL + ".tmp/pruefstand";
 mkdirSync(ordner, { recursive: true });
 const SEITE = ordner + "/client_fassung.html";
@@ -113,7 +113,7 @@ titel("6) Nicht vom Server (Datei, Platzhalter): nichts tun");
   const u = browserBauen();
   const ersetzt = [];
   u.location.replace = (z) => ersetzt.push(z);
-  skriptLaden(u, WURZEL + "client.html");
+  skriptLaden(u, WURZEL + "web/client.html");
   const F = vmHolen(u, "Fassung");
   pruefe("unbekannt", "unbekannt", F.pruefen("0.5.1"));
   pruefe("kein Neuladen", [], ersetzt);

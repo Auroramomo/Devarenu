@@ -405,12 +405,13 @@ await fall(async () => {
   const WURZEL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const PORT = 8191;
   const ordner = fs.mkdtempSync(path.join(os.tmpdir(), "devarenu-zielwahl-"));
-  const beiwerk = ["client.html", "VERSION", "logo.png", "betreuer.txt"];
+  const beiwerk = ["VERSION", "logo.png", "betreuer.txt"];
   for (const n of fs.readdirSync(WURZEL)) {
     if (n.endsWith(".py") || n.endsWith(".csv") || beiwerk.includes(n))
       fs.copyFileSync(path.join(WURZEL, n), path.join(ordner, n));
   }
   fs.cpSync(path.join(WURZEL, "daten"), path.join(ordner, "daten"), { recursive: true });
+  fs.cpSync(path.join(WURZEL, "web"), path.join(ordner, "web"), { recursive: true });
   const verknuepft = [".venv", "voices", "models"];
   for (const v of verknuepft)
     if (fs.existsSync(path.join(WURZEL, v)))

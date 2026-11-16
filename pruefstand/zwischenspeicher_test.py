@@ -115,8 +115,8 @@ try:
     arbeitskopie(ordner)
     # Fuer die PDF-Faelle: die gebauten Anleitungen gehoeren dazu.
     shutil.copytree(WURZEL / "anleitung", ordner / "anleitung")
-    seite = ordner / "client.html"
-    roh = (WURZEL / "client.html").read_text(encoding="utf-8")
+    seite = ordner / "web" / "client.html"
+    roh = (WURZEL / "web" / "client.html").read_text(encoding="utf-8")
 
     melder = ThreadingHTTPServer(("127.0.0.1", 0), Melder)
     MELDER_PORT = melder.server_address[1]

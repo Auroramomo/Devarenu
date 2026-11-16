@@ -17,7 +17,7 @@
 import { readFileSync } from "node:fs";
 import { browserBauen, skriptLaden } from "./browsernachbau.mjs";
 
-const SEITE = new URL("../client.html", import.meta.url).pathname;
+const SEITE = new URL("../web/client.html", import.meta.url).pathname;
 let fehler = 0;
 
 function pruefe(was, erwartet, ist) {

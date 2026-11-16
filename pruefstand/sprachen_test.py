@@ -49,7 +49,7 @@ pruefe("tw ist ungeprueft", False, "tw" in config.GEPRUEFT)
 pruefe("tw ist nur Zielsprache", True, "tw" in config.NUR_ZIEL)
 pruefe("uk ist geprueft", True, "uk" in config.GEPRUEFT)
 pruefe("ZIELSPRACHEN unveraendert", ["en", "ru", "fa"], list(config.ZIELSPRACHEN))
-client = (WURZEL / "client.html").read_text(encoding="utf-8")
+client = (WURZEL / "web" / "client.html").read_text(encoding="utf-8")
 pruefe("die Hoererseite nennt Twi in seinem eigenen Namen", True,
        'tw:{name:"Twi"' in client)
 

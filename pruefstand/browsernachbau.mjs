@@ -184,7 +184,7 @@ function browserBauen() {
 
 // Das Skript aus client.html -- die echte Datei, nicht eine Kopie.
 function skriptHolen() {
-  const html = readFileSync(join(WURZEL, "client.html"), "utf8");
+  const html = readFileSync(join(WURZEL, "web", "client.html"), "utf8");
   const stuecke = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)]
     .map((m) => m[1]);
   if (!stuecke.length) throw new Error("kein <script> in client.html");

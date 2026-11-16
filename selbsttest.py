@@ -93,7 +93,7 @@ def pruefe_dateien():
     for datei in ("server.py", "zustand.py", "grafikkarte.py",
                   "glossar.py", "bibelstellen.py",
                   "skript_lesen.py", "namen_aus_bibel.py",
-                  "laengenfaktor.py", "client.html",
+                  "laengenfaktor.py", "web/client.html",
                   # Seit 0.5.2: Pult, Anmeldung und QR-Seite.
                   "web/pult.html", "web/anmeldung.html", "web/qr.html"):
         if (config.BASIS / datei).exists():

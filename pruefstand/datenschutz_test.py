@@ -127,7 +127,7 @@ finally:
     server_stoppen(p)
 
 titel("4) Die Hoererseite")
-client = (WURZEL / "client.html").read_text(encoding="utf-8")
+client = (WURZEL / "web" / "client.html").read_text(encoding="utf-8")
 mehr = client.split('<dialog id="mehrblatt">')[1].split("</dialog>")[0]
 pruefe("der Link steht unter Mehr, neben Schliessen", True,
        mehr.index('id="ds-link"') < mehr.index('id="mehr-zu"')

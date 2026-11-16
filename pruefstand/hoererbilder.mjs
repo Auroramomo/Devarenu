@@ -25,7 +25,7 @@ const SPRACHE = process.env.HOERER_SPRACHE || "de";
 const AUSGABE = new URL("../.tmp/hoererbilder"
   + (SPRACHE === "de" ? "" : `-${SPRACHE}`), import.meta.url).pathname;
 const ZWISCHEN = new URL("../.tmp/hoererbilder/bau", import.meta.url).pathname;
-const SEITE = new URL("../client.html", import.meta.url).pathname;
+const SEITE = new URL("../web/client.html", import.meta.url).pathname;
 
 // 320x568 ist das kleinste Geraet, mit dem im Saal zu rechnen ist;
 // 390x844 das haeufigste. Die Lupe nur am haeufigsten.
