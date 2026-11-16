@@ -788,6 +788,16 @@ ENDE
     ;;
 esac
 
+# ------------------------------------------------ Systembericht (0.6.1)
+# Einmal nach jedem Update, ueber meldung.sh (systembericht.sh). HIER,
+# nach Neustart und Gesundheitscheck: der alte Fensterlauf (0.5.5)
+# faehrt gleich nach dieser Datei herunter, und was danach kaeme, ginge
+# nie hinaus. Nur Ausgabe, nichts haengt daran: hoechstens 90 s, kein
+# Rueckgabewert, keine Variable. Ausgefiltert wird, was der Kern
+# auswertet ("Übersetzung: ", "MELDUNG|"); die Zeile zur Uebersetzung
+# bleibt die letzte. (pruefstand/systembericht_test.sh)
+timeout 90 bash "$ORDNER/systembericht.sh" </dev/null 2>/dev/null | grep -av -e 'Übersetzung: ' -e '^MELDUNG|' | head -n 1 || true
+
 blau "Fertig"
 printf '%s\n' "$UEBERSETZUNG_ZEILE"
 exit 0
