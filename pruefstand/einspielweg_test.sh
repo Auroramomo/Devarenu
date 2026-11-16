@@ -53,7 +53,7 @@ export PATH="$ECHT/pruefstand/attrappen:$PATH"
 
 GRUEN="\033[32m"; ROT="\033[31m"; GELB="\033[33m"; AUS="\033[0m"
 FEHLER=0
-VON="v0.3.7 v0.3.8 v0.4.1 v0.4.2 v0.4.3 v0.4.4 v0.4.5 v0.4.6 v0.5.0 v0.5.1 v0.5.2 v0.5.3 v0.5.4 v0.5.5"
+VON="v0.3.7 v0.3.8 v0.4.1 v0.4.2 v0.4.3 v0.4.4 v0.4.5 v0.4.6 v0.5.0 v0.5.1 v0.5.2 v0.5.3 v0.5.4 v0.5.5 v0.6.0"
 
 aufraeumen() {
   for t in $VON; do
@@ -86,6 +86,11 @@ for t in $VON; do
   fi
 done
 NEU="$(tr -d '[:space:]' < "$ECHT/VERSION")"
+# Traegt der Arbeitsbaum noch die Nummer einer Fassung aus $VON -- zwischen
+# zwei Fassungen ist das der Normalfall --, gaebe es das Tag v$NEU im
+# Fernrepo zweimal, und aktualisieren.sh faende nichts Neueres. Dann
+# bekommt der neue Baum die Nummer $NEU.1, und zwar nur im Fernrepo.
+case " $VON " in *" v$NEU "*) NEU="$NEU.1" ;; esac
 pruefe "VERSION ist gesetzt" "ja" "$([ -n "$NEU" ] && echo ja || echo nein)"
 merke "Ziel ist $NEU, Start sind $VON"
 
@@ -158,6 +163,7 @@ baum_hinein() {  # $1 Quellordner, $2 Fassung, $3 Tag
   # "der Selbsttest lief mit".
   printf '#!/usr/bin/env python3\nimport sys\nprint("Attrappe")\nsys.exit(0)\n' \
     > "$FERN/selbsttest.py"
+  [ -n "${4:-}" ] && printf '%s\n' "$4" > "$FERN/VERSION"
   git -C "$FERN" add -A >/dev/null 2>&1
   git -C "$FERN" commit -q -m "$2" >/dev/null 2>&1
   git -C "$FERN" tag -s "$3" -m "Devarenu $2" >/dev/null 2>&1
@@ -177,7 +183,7 @@ for t in $VON; do
   baum_hinein "$BASIS/baum-$t" "${t#v}" "$t"
 done
 # Der neue Stand: das Arbeitsverzeichnis, so wie es jetzt ist.
-baum_hinein "$ECHT" "$NEU" "v$NEU"
+baum_hinein "$ECHT" "$NEU" "v$NEU" "$NEU"
 
 # Nicht "git tag -v": das prueft die Signatur und braucht dafuer eine
 # allowedSignersFile. Hier geht es nur darum, DASS eine Signatur im
@@ -298,6 +304,20 @@ for start in $VON; do
     git -C "$ECHT" show "$start:devarenu.service.vorlage" \
       | sed -e "s|@ORDNER@|$ZIEL|g" -e "s|@BENUTZER@|$(id -un)|g" \
             -e "s|@PORT@|8000|g" > "$BASIS/units-$start/devarenu.service"
+  fi
+  # Von v0.6.0 aus (Rostock): ALLE neun Units liegen da, so wie v0.6.0 sie
+  # geschrieben hat. Das Update darf keine davon anfassen -- die Vorlagen
+  # sind seit v0.6.0 wortgleich (pruefstand/wurzelpfade_test.sh).
+  if [ "$start" = "v0.6.0" ]; then
+    mkdir -p "$BASIS/units-$start"
+    for u in devarenu.service devarenu-stick@.service devarenu-update.service \
+             devarenu-update.timer devarenu-fenster.service \
+             devarenu-fenster.timer devarenu-fenster-wecker.service \
+             devarenu-onlineupdate.service devarenu-onlineupdate.timer; do
+      git -C "$ECHT" show "$start:$u.vorlage" \
+        | sed -e "s|@ORDNER@|$ZIEL|g" -e "s|@BENUTZER@|$(id -un)|g" \
+              -e "s|@PORT@|8000|g" > "$BASIS/units-$start/$u"
+    done
   fi
   AUSG="$(durchlauf "$start")"; RC=$?
   printf '%s\n' "$AUSG" | sed 's/\x1b\[[0-9;]*m//g' \
@@ -428,6 +448,17 @@ for start in $VON; do
       "$([ -f "$ZIEL/startkette.py" ] && [ -f "$ZIEL/startanzeige.py" ] \
         && [ -f "$ZIEL/speicherwacht.py" ] && [ -f "$ZIEL/dienst_ende.py" ] \
         && [ -f "$ZIEL/zusatztext.py" ] && echo ja || echo nein)"
+  fi
+  if [ "$start" = "v0.6.0" ]; then
+    pruefe "v0.6.0 -> $NEU: keine Unit neu geschrieben" "nein" \
+      "$(grep -q 'neu geschrieben\|\.service geschrieben\|\.timer geschrieben' \
+         "$BASIS/lauf-$start.txt" && echo ja || echo nein)"
+    pruefe "  die Units gelten als unveraendert" "ja" \
+      "$(grep -q 'Units unveraendert' "$BASIS/lauf-$start.txt" \
+         && echo ja || echo nein)"
+    pruefe "  kein Selbsttest, kein neues venv" "nein" \
+      "$(grep -q 'Selbsttest\|gebaut und aktiv' "$BASIS/lauf-$start.txt" \
+         && echo ja || echo nein)"
   fi
   if [ "$start" = "v0.5.1" ]; then
     pruefe "v0.5.1 (Rostock) -> $NEU: der Schritt ist Teil des Updates" "ja" \
