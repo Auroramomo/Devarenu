@@ -341,7 +341,7 @@ fi
 # die es gar nicht mehr geben soll. Dieselbe Falle hatte start.sh bis
 # 0.3.0 und der Pruefstand bis 0.4.0.
 GLOSSAR="$($PY -c 'import config, os
-print(os.path.basename(config.GLOSSAR_CSV))' 2>/dev/null || true)"
+print(os.path.relpath(config.GLOSSAR_CSV))' 2>/dev/null || true)"
 if [ -n "$GLOSSAR" ] && [ -f "$GLOSSAR" ]; then
   gut "$GLOSSAR ($(($(wc -l < "$GLOSSAR") - 1)) Eintraege)"
 elif [ -f build_glossar.py ]; then
@@ -356,7 +356,7 @@ fi
 # Die Zaehlungstabelle fuer Bibelstellen. Fehlt sie, laeuft alles --
 # nur bleiben die Stellen in der Zaehlung der Schlachter, und ein
 # englischsprachiger Zuhoerer findet "Joel 3,1" in seiner Bibel nicht.
-if [ -f zaehlung.json ]; then
+if [ -f daten/zaehlung.json ]; then
   gut "zaehlung.json (Bibelstellen werden umgerechnet)"
 else
   warn "zaehlung.json fehlt. Bibelstellen bleiben in der Zaehlung der"
@@ -364,7 +364,7 @@ else
   warn "  python werkzeuge/zaehlung_bauen.py --scharf"
 fi
 
-if [ -f namen_block_b.csv ]; then
+if [ -f daten/namen_block_b.csv ]; then
   # Nicht wc -l: die Datei hat mehr Zeilen als nutzbare Namen. Was der
   # Streuungsfilter als Allgemeinwort markiert hat, faellt beim Laden
   # weg. Einmal stand hier die Zeilenzahl, wo der Server deutlich
@@ -372,7 +372,7 @@ if [ -f namen_block_b.csv ]; then
   # war die groessere.
   ANZAHL="$($PY -c 'from bibelstellen import Namensindex
 from pathlib import Path
-print(len(Namensindex.laden(Path("namen_block_b.csv")).eintraege))' 2>/dev/null)"
+print(len(Namensindex.laden(Path("daten/namen_block_b.csv")).eintraege))' 2>/dev/null)"
   gut "namen_block_b.csv (${ANZAHL:-?} nutzbare Namen)"
 else
   warn "namen_block_b.csv fehlt. Der Server laeuft, aber das Kontextfeld"

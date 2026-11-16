@@ -114,7 +114,7 @@ def main():
         sys.exit(f"Nicht gefunden: {pfad}")
 
     text = text_aus_datei(pfad)
-    index = Namensindex.laden(config.BASIS / "namen_block_b.csv")
+    index = Namensindex.laden(config.BASIS / "daten" / "namen_block_b.csv")
     erg = auswerten(text, index)
 
     print(f"{pfad.name}: {erg['woerter']} Wörter")

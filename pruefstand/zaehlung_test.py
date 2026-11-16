@@ -50,12 +50,12 @@ T = zaehlung.Tabelle.laden()
 
 titel("1) Die Tabelle ist da und sagt, woher sie kommt")
 
-pruefe("zaehlung.json liegt im Repo", True, (WURZEL / "zaehlung.json").exists())
+pruefe("zaehlung.json liegt im Repo", True, (WURZEL / "daten" / "zaehlung.json").exists())
 pruefe("sie ist geladen", True, T.vorhanden)
 pruefe("sie nennt ihre Quelle", True, bool(T.daten.get("quelle")))
 # Nur Zahlen. Kein Bibeltext -- der darf aus Urheberrechtsgruenden
 # nicht ins Repo, und er wird hier auch nicht gebraucht.
-roh = (WURZEL / "zaehlung.json").read_text(encoding="utf-8")
+roh = (WURZEL / "daten" / "zaehlung.json").read_text(encoding="utf-8")
 pruefe("sie enthält keinen Bibeltext", True, len(roh) < 20000)
 
 titel("2) Die Buchnummern stimmen mit dem Glossar überein")
@@ -64,7 +64,7 @@ titel("2) Die Buchnummern stimmen mit dem Glossar überein")
 # aus der Reihenfolge von BUECHER. Laufen die auseinander, rechnet die
 # Tabelle am falschen Buch.
 g = [z for z in csv.DictReader(
-    io.open(WURZEL / config.GLOSSAR_CSV.name, encoding="utf-8-sig",
+    io.open(config.GLOSSAR_CSV, encoding="utf-8-sig",
             newline=""), delimiter=";") if z["block"] == "A"]
 pruefe("66 Bibelbücher im Glossar", 66, len(g))
 pruefe("dieselbe Reihenfolge wie BUECHER", [],

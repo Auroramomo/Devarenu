@@ -50,7 +50,7 @@ In Zahlen:
 
 Nachgebaut wird sie mit
 
-    python namen_aus_bibel.py --aus-bibeltext --ziel namen_block_b.csv
+    python namen_aus_bibel.py --aus-bibeltext --ziel daten/namen_block_b.csv
 
 GESPEICHERT WIRD WEITER KEIN BIBELTEXT -- nur Namen, Haeufigkeiten und
 Kapitelangaben. Der Text wird geholt, ausgezaehlt und weggeworfen.
@@ -677,7 +677,7 @@ def main():
                         "etwas aussagt")
     p.add_argument("--min-haeufigkeit", type=int, default=2,
                    help="seltener genannte Namen weglassen")
-    p.add_argument("--ziel", default="namen_block_b.csv")
+    p.add_argument("--ziel", default="daten/namen_block_b.csv")
     a = p.parse_args()
 
     if a.aus_bibeltext is not None:

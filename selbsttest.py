@@ -112,7 +112,7 @@ def pruefe_dateien():
         fehler(f"{config.GLOSSAR_CSV.name} fehlt, Fachbegriffe werden "
                f"deutlich schlechter uebersetzt")
 
-    namen = config.BASIS / "namen_block_b.csv"
+    namen = config.BASIS / "daten" / "namen_block_b.csv"
     if namen.exists():
         try:
             from bibelstellen import Namensindex

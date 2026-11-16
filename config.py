@@ -36,7 +36,7 @@ except OSError:
 # werkzeuge/glossar_rueck_uk.py. Vergleichslauf gegen v1.1 ueber 1498
 # Texte: en, ru, fa, es, pt, pl, fr, hr und der Whisper-Prompt
 # unveraendert.
-GLOSSAR_CSV = BASIS / "glossar_v1.2.csv"
+GLOSSAR_CSV = BASIS / "daten" / "glossar_v1.2.csv"
 TESTSAETZE_CSV = BASIS / "testsaetze_v0.3.csv"
 ERGEBNIS_ORDNER = BASIS / "ergebnisse"
 

@@ -85,7 +85,7 @@ class Tabelle:
 
     @classmethod
     def laden(cls, pfad=None):
-        pfad = Path(pfad) if pfad else BASIS / "zaehlung.json"
+        pfad = Path(pfad) if pfad else BASIS / "daten" / "zaehlung.json"
         try:
             return cls(json.loads(pfad.read_text(encoding="utf-8")))
         except (OSError, ValueError):

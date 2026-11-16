@@ -586,7 +586,7 @@ class Werk:
         self.quelle = QUELLE
         self.glossar = Glossar.laden(config.GLOSSAR_CSV)
         from bibelstellen import Namensindex
-        self.namen = Namensindex.laden(config.BASIS / "namen_block_b.csv")
+        self.namen = Namensindex.laden(config.BASIS / "daten" / "namen_block_b.csv")
         if self.namen.eintraege:
             print(f"Namensindex: {len(self.namen.eintraege)} Bibelnamen")
         else:

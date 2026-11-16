@@ -107,7 +107,7 @@ done
 #
 # Schlaegt das Auslesen fehl, wird NICHT geraten: dann ist config.py
 # ohnehin kaputt, und das meldet der Server selbst deutlicher.
-GLOSSAR="$("$PY" -c "import config,os; print(os.path.basename(config.GLOSSAR_CSV))" 2>/dev/null || true)"
+GLOSSAR="$("$PY" -c "import config,os; print(os.path.relpath(config.GLOSSAR_CSV))" 2>/dev/null || true)"
 if [ -n "$GLOSSAR" ] && [ ! -f "$GLOSSAR" ]; then
   FEHLEND="$FEHLEND $GLOSSAR"
 fi

@@ -120,7 +120,7 @@ from pathlib import Path
 WURZEL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(WURZEL))
 
-ZIEL = WURZEL / "zaehlung.json"
+ZIEL = WURZEL / "daten" / "zaehlung.json"
 API = "https://api.getbible.net/v2"
 QUELLEN = {"de": "schlachter", "en": "kjv", "ru": "synodal"}
 # Seit 0.5.0. Ganze Bibeln als ein Archiv; ausgezaehlt und verworfen.

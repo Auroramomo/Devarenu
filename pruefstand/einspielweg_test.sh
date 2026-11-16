@@ -382,7 +382,7 @@ for start in $VON; do
       && [ -f "$ZIEL/system/devarenu-onlineupdate.timer.vorlage" ] \
       && echo ja || echo nein)"
   pruefe "und die neuen Dateien von 0.4.0" "ja" \
-    "$([ -f "$ZIEL/zaehlung.json" ] && [ -f "$ZIEL/testmodus.py" ] \
+    "$([ -f "$ZIEL/daten/zaehlung.json" ] && [ -f "$ZIEL/testmodus.py" ] \
       && [ -f "$ZIEL/sichern.sh" ] && echo ja || echo nein)"
   pruefe "das aktive Glossar liegt dabei" "ja" \
     "$([ -f "$ZIEL/daten/glossar_v0.9.csv" ] && echo ja || echo nein)"

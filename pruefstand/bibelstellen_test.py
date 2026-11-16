@@ -100,7 +100,7 @@ stelle("1 Corinthians 13", ["1. Korinther 13"])
 
 titel("5) Die Grundregel: was nicht erkannt wird, bleibt stehen")
 
-index = b.Namensindex.laden(WURZEL / "namen_block_b.csv")
+index = b.Namensindex.laden(WURZEL / "daten" / "namen_block_b.csv")
 
 
 def thema(text):

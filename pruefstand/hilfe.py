@@ -38,11 +38,10 @@ def _glossarname():
         return "glossar_v0.4.csv"
 
 
-BEIWERK = ("client.html", "VERSION", "logo.png", "betreuer.txt",
-           _glossarname(), "namen_block_b.csv")
+BEIWERK = ("client.html", "VERSION", "logo.png", "betreuer.txt")
 # Ordner, die als KOPIE mitkommen und nicht als Verknuepfung: ein
 # Pruefstand darf darin loeschen, ohne die Arbeitskopie zu treffen.
-BEIWERK_ORDNER = ("web",)
+BEIWERK_ORDNER = ("web", "daten")
 VERKNUEPFT = (".venv", "voices", "models")
 
 

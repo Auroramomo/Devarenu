@@ -410,6 +410,7 @@ await fall(async () => {
     if (n.endsWith(".py") || n.endsWith(".csv") || beiwerk.includes(n))
       fs.copyFileSync(path.join(WURZEL, n), path.join(ordner, n));
   }
+  fs.cpSync(path.join(WURZEL, "daten"), path.join(ordner, "daten"), { recursive: true });
   const verknuepft = [".venv", "voices", "models"];
   for (const v of verknuepft)
     if (fs.existsSync(path.join(WURZEL, v)))

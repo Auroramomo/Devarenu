@@ -573,7 +573,7 @@ def main():
         sys.exit('Aufruf: python bibelstellen.py "1. Samuel 15, Matthäus 18"')
     import config
     text = " ".join(sys.argv[1:])
-    index = Namensindex.laden(config.BASIS / "namen_block_b.csv")
+    index = Namensindex.laden(config.BASIS / "daten" / "namen_block_b.csv")
     if not index.eintraege:
         print("namen_block_b.csv fehlt. Erst namen_aus_bibel.py laufen lassen.\n")
 

@@ -145,7 +145,7 @@ def glossar_datei():
 
     Eine neue Sprache wird in der juengsten gepflegt; aktiv geschaltet
     wird sie erst, wenn jemand das ausdruecklich entscheidet."""
-    fassungen = sorted(WURZEL.glob("glossar_v*.csv"))
+    fassungen = sorted((WURZEL / "daten").glob("glossar_v*.csv"))
     return fassungen[-1] if fassungen else None
 
 

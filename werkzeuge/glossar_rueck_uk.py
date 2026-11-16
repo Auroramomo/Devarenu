@@ -62,7 +62,7 @@ sys.path.insert(0, str(WURZEL))
 sys.path.insert(0, str(WURZEL / "werkzeuge"))
 
 QUELLE = WURZEL / "daten" / "glossar_v1.1.csv"
-ZIEL = WURZEL / "glossar_v1.2.csv"
+ZIEL = WURZEL / "daten" / "glossar_v1.2.csv"
 RUECK = WURZEL / "pruefung" / "rueck_uk" / "uk_geprueft.csv"
 MASCHINE = WURZEL / "pruefung" / "glossar_maschine_uk.csv"
 MODELL = "gemma4:12b"
