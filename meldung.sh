@@ -178,9 +178,18 @@ case "${1:---zeigen}" in
       echo "$KONF steht da, enthaelt aber kein brauchbares \"ntfy\"."
       exit 1
     fi
-    # NICHT die volle Adresse ausgeben: sie ist das ganze Geheimnis,
-    # und diese Ausgabe landet in Berichten und Journalen.
-    echo "Rueckmeldung eingerichtet: ${U%%/*}//…/${U##*/devarenu-} verkuerzt"
+    # NICHTS vom Thema ausgeben: es ist das ganze Geheimnis -- wer es
+    # kennt, liest jede Meldung mit. Bis 0.6.1 stand hier der Teil nach
+    # "/devarenu-", also gerade der geheime, und ohne "devarenu-" im
+    # Thema die ganze Adresse. Die Ausgabe geht auf den Bildschirm
+    # (wartungsfenster.sh zeigt sie mit, dienst.sh ruft das), und von
+    # dort in jede Nachricht, in die jemand sie kopiert. Seit 0.6.2 nur
+    # der Servername: ohne Schema, ohne Benutzer und Passwort, ohne Pfad.
+    SERVER="${U#*://}"
+    SERVER="${SERVER%%/*}"
+    SERVER="${SERVER%%[?#]*}"
+    SERVER="${SERVER##*@}"
+    echo "Meldekanal gesetzt ($SERVER)"
     echo "Liegengeblieben: $([ -s "$OFFEN" ] && wc -l < "$OFFEN" || echo 0)"
     ;;
 
