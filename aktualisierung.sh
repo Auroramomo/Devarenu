@@ -249,13 +249,24 @@ elif [ -f "$ORDNER/teile.json" ]; then
     # lesen kann, ist kein Fehlen. Bis 0.5.5 stand hier "Es fehlen grosse
     # Teile", und in Rostock kam die Meldung bei drei Updates
     # hintereinander, obwohl alles da war.
+    #
+    # Seit 0.6.2 zaehlen nur Stimmen der eingeschalteten Sprachen, und
+    # die letzte Zeile von teile.py, FEHLT|<Teile>, nennt, was fehlt. Bis
+    # 0.6.1 hiess die Meldung "(Stimmen oder Modell)", und in Rostock
+    # stand danach am Pult kein Befund dazu -- welches Teil, wusste
+    # niemand. Die Ausgabe laeuft weiter mit (tee), nur ohne diese Zeile.
     info "Fehlende Stimmen werden aus dem Netz geholt, der Rest geprueft."
-    if als_benutzer "$PY_AKTIV" "$ORDNER/teile.py" --aus-dem-netz; then
+    als_benutzer "$PY_AKTIV" "$ORDNER/teile.py" --aus-dem-netz \
+      | tee "$SICHERUNG/teile-netz.txt" | grep -av '^FEHLT|'
+    TEILE_RC="${PIPESTATUS[0]}"
+    TEILE_FEHLT="$(sed -n 's/^FEHLT|//p' "$SICHERUNG/teile-netz.txt" \
+                   2>/dev/null | tail -n 1)"
+    if [ "$TEILE_RC" = 0 ]; then
       gut "grosse Teile da, soweit dieser Rechner sie braucht"
     else
       warn "Nicht alle grossen Teile sind da. Das Update laeuft trotzdem"
-      warn "durch -- was fehlt, steht danach am Pult unter Fehlersuche."
-      melden "Nach dem Update fehlen grosse Teile (Stimmen oder Modell)."
+      warn "durch. Es fehlt: ${TEILE_FEHLT:-(teile.py nannte nichts)}"
+      melden "Nach dem Update fehlen grosse Teile: ${TEILE_FEHLT:-teile.py nannte keins, Rueckgabe $TEILE_RC}."
     fi
   fi
 else

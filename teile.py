@@ -540,6 +540,74 @@ def wirklich_fehlend(fehlend, abweichend, o=None, llama=None):
     return rest
 
 
+def eingeschaltete_sprachen():
+    """Die Sprachen, die dieser Rechner anbietet (0.6.2): Ausgangssprache
+    und Zielsprachen aus zustand.json -- dieselbe Auswahl wie der Befund
+    "stimme_fehlt" am Pult (systemcheck._stimmen). None, wenn sich das
+    nicht lesen laesst: dann zaehlt jede Stimme, wie bis 0.6.1."""
+    try:
+        import zustand as zustandsdatei
+        stand = zustandsdatei.laden()[0]
+    except Exception:
+        return None
+    return {stand.get("quelle") or config.AUSGANGSSPRACHE,
+            *(stand.get("ziele") or [])}
+
+
+def sprachen_der_stimme(dateiname):
+    """Welche Sprachen aus config.STIMMEN diese Datei aus voices/ nutzen."""
+    return {sp for sp, d in stimmdateien() if d == dateiname}
+
+
+def stimme_gebraucht(dateiname, sprachen):
+    """Braucht dieser Rechner diese Stimmdatei? (0.6.2) Ja, wenn eine
+    eingeschaltete Sprache sie nutzt -- und auch dann, wenn sich das
+    nicht sagen laesst: sprachen None, oder die Datei gehoert zu keiner
+    Sprache in config.STIMMEN."""
+    if sprachen is None:
+        return True
+    nutzer = sprachen_der_stimme(dateiname)
+    return not nutzer or bool(nutzer & sprachen)
+
+
+def teil_benennen(e, grund=""):
+    """Ein Teil, wie es in der Meldung nach dem Update steht."""
+    if e["art"] == "stimmen":
+        nutzer = ", ".join(sorted(sprachen_der_stimme(e["pfad"])))
+        name = f"Stimme {nutzer + ': ' if nutzer else ''}{e['pfad']}"
+    elif e["art"] == "whisper":
+        name = f"Spracherkennung {config.WHISPER_MODELL}: {e['pfad']}"
+    elif e["art"] == "ollama":
+        name = f"Sprachmodell {config.LIVE_MODELL} (Ollama): {e['pfad']}"
+    else:
+        name = f"{e['art']}/{e['pfad']}"
+    return f"{name} ({grund})" if grund else name
+
+
+def fehlt_zeile(namen, hoechstens=4):
+    """Die letzte Zeile fuer aktualisierung.sh: FEHLT|<was fehlt>. (0.6.2)
+
+    Bis 0.6.1 hiess die Meldung nur "fehlen grosse Teile (Stimmen oder
+    Modell)", und am Pult stand danach oft kein Befund -- niemand wusste,
+    welches Teil gemeint war. Eine Zeile, ohne Anfuehrungszeichen und
+    Backslashes: sie wandert in eine MELDUNG."""
+    teile_ = list(namen[:hoechstens])
+    if len(namen) > hoechstens:
+        teile_.append(f"und {len(namen) - hoechstens} weitere")
+    zeile = "; ".join(teile_)
+    return "FEHLT|" + " ".join(zeile.replace('"', "'")
+                               .replace("\\", "/").split())
+
+
+def _ende(namen):
+    """Rueckgabe von aus_dem_netz: 0 ohne fehlendes Teil, sonst 1 und
+    davor die Zeile FEHLT|..."""
+    if not namen:
+        return 0
+    print(fehlt_zeile(namen))
+    return 1
+
+
 def aus_dem_netz(nur_stimmen=True):
     """Holt fehlende Stimmen aus dem Netz und prueft sie gegen teile.json.
 
@@ -550,15 +618,31 @@ def aus_dem_netz(nur_stimmen=True):
 
     Geprueft wird gegen die sha256 aus teile.json, BEVOR die Datei an
     ihren Platz kommt. Eine Stimme, die anders klingt als die
-    gemessene, ist keine Verbesserung, sondern eine Ueberraschung."""
+    gemessene, ist keine Verbesserung, sondern eine Ueberraschung.
+
+    Was als fehlend ZAEHLT (0.6.2): nur, was dieser Rechner fuer seine
+    eingeschalteten Sprachen braucht (eingeschaltete_sprachen). Fehlende
+    Stimmen anderer Sprachen werden geholt, wenn es geht -- schaltet
+    jemand die Sprache spaeter ein, ist sie da --, aber ihr Fehlen gibt
+    keine 1 und keine Meldung. Die Rueckgabe 1 kommt mit einer letzten
+    Zeile FEHLT|<Teile>, die aktualisierung.sh in die Meldung setzt."""
     erg = lage()
     if erg is None:
         print("  Keine teile.json -- nichts nachzuholen.")
         return 0
     fehlend, abweichend, _da = erg
+    sprachen = eingeschaltete_sprachen()
     noetig = [e for e in fehlend + abweichend
               if e["art"] == "stimmen" or not nur_stimmen]
     andere = [e for e in fehlend + abweichend if e["art"] != "stimmen"]
+    gebraucht = [e for e in noetig if e["art"] != "stimmen"
+                 or stimme_gebraucht(e["pfad"], sprachen)]
+    nebenbei = [e for e in noetig if e not in gebraucht]
+    if nebenbei:
+        sp = sorted({s for e in nebenbei for s in sprachen_der_stimme(e["pfad"])})
+        print(f"  {len(nebenbei)} Stimmdateien fehlen fuer Sprachen, die "
+              f"hier nicht eingeschaltet sind ({', '.join(sp)}). Sie "
+              f"werden geholt, wenn es geht; ihr Fehlen zaehlt nicht.")
     # Was davon zaehlt, entscheidet wirklich_fehlend (0.6.0): die Teile
     # fuer llama-server holt llama_einrichten.py, und Ollama-Dateien
     # zaehlen nur, wo Ollama noch uebersetzt und sich pruefen laesst.
@@ -574,8 +658,9 @@ def aus_dem_netz(nur_stimmen=True):
     if pflicht:
         print("  Sprachmodell und Spracherkennung kommen nicht aus dem "
               "Netz, nur ueber einen vollstaendigen Stick.")
+    pflicht_namen = [teil_benennen(e) for e in pflicht]
     if not noetig:
-        return 1 if pflicht else 0
+        return _ende(pflicht_namen)
 
     # Kein Netz? Dann gar nicht erst anfangen. 21 Stimmen mal zwei
     # Minuten Zeitgrenze sind fast eine Stunde, in der ein Rechner
@@ -589,7 +674,8 @@ def aus_dem_netz(nur_stimmen=True):
     import urllib.request
     if os.environ.get("DEVARENU_KEIN_NETZ"):
         print("  Kein Netz (DEVARENU_KEIN_NETZ). Es wird nichts geholt.")
-        return 1
+        return _ende([teil_benennen(e, "kein Netz") for e in gebraucht]
+                     + pflicht_namen)
     # Gefragt wird nach einer DATEI, die es im Vorrat gibt. Bis zum
     # 28.10.2026 stand hier PIPER_BASIS allein -- ".../resolve/main"
     # ohne Datei. Darauf antwortet Hugging Face 404, urllib wirft
@@ -608,18 +694,19 @@ def aus_dem_netz(nur_stimmen=True):
         grund = getattr(fehler, "reason", None) or fehler
         print(f"  Der Piper-Vorrat ist nicht erreichbar ({str(grund)[:80]}). "
               f"Es wird nichts geholt.")
-        return 1
+        return _ende([teil_benennen(e, "Piper-Vorrat nicht erreichbar")
+                      for e in gebraucht] + pflicht_namen)
     wurzel = orte()["stimmen"]
     wurzel.mkdir(parents=True, exist_ok=True)
-    geholt, misslungen = 0, []
+    geholt, misslungen = 0, []      # misslungen: (Eintrag, Grund)
     for e in noetig:
         art, woher = stimm_herkunft(e["pfad"])
         if art is None:
-            misslungen.append(f"{e['pfad']} (steht nicht in config.STIMMEN)")
+            misslungen.append((e, "steht nicht in config.STIMMEN"))
             continue
         if art == "stick":
-            misslungen.append(f"{e['pfad']} (kommt nur ueber Stick oder "
-                              f"Vorrat, nicht aus dem Netz)")
+            misslungen.append((e, "kommt nur ueber Stick oder Vorrat, "
+                                  "nicht aus dem Netz"))
             continue
         ziel = wurzel / e["pfad"]
         zwischen = ziel.with_name(ziel.name + ".halb")
@@ -643,12 +730,12 @@ def aus_dem_netz(nur_stimmen=True):
             # Der Status gehoert dazu: "HTTPError" allein sagt nicht, ob
             # die Datei fehlt (404) oder der Anbieter sperrt (403, 429).
             code = getattr(fehler, "code", None)
-            misslungen.append(f"{e['pfad']} ({type(fehler).__name__}"
-                              f"{f' {code}' if code else ''})")
+            misslungen.append((e, f"{type(fehler).__name__}"
+                                  f"{f' {code}' if code else ''}"))
             continue
         if gesamt != e["bytes"] or h.hexdigest() != e["sha256"]:
             zwischen.unlink(missing_ok=True)
-            misslungen.append(f"{e['pfad']} (Pruefsumme stimmt nicht)")
+            misslungen.append((e, "Pruefsumme stimmt nicht"))
             continue
         zwischen.replace(ziel)
         geholt += 1
@@ -661,11 +748,14 @@ def aus_dem_netz(nur_stimmen=True):
         if geholt:
             print(f"  {geholt} Stimmen nachgeholt")
         print(f"  {len(misslungen)} Stimmen kamen nicht:")
-        for x in misslungen:
-            print(f"    {x}")
-        return 1
-    print(f"  {geholt} Stimmen nachgeholt")
-    return 1 if pflicht else 0
+        for e, grund in misslungen:
+            dazu = ("" if e in gebraucht
+                    else " -- Sprache nicht eingeschaltet, zaehlt nicht")
+            print(f"    {e['pfad']} ({grund}){dazu}")
+    else:
+        print(f"  {geholt} Stimmen nachgeholt")
+    return _ende([teil_benennen(e, grund) for e, grund in misslungen
+                  if e in gebraucht] + pflicht_namen)
 
 
 def _auf_stick_finden(quelle, e, alle):

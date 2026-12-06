@@ -140,6 +140,11 @@ GESAMT = len(eintraege)
 # Rostock: die Ollama-Ablage fuer diesen Benutzer nicht gefunden.
 teile.orte = lambda: {"whisper": platte / "whisper",
                       "stimmen": platte / "stimmen"}
+# Die Faelle a) bis d) zaehlen jede Stimme, wie bis 0.6.1 -- und nicht
+# nach der zustand.json dieser Arbeitskopie. Die Auswahl nach den
+# eingeschalteten Sprachen (0.6.2) prueft e).
+ECHTE_AUSWAHL = teile.eingeschaltete_sprachen
+teile.eingeschaltete_sprachen = lambda: None
 
 
 def mitschreiben(f, *a):
@@ -248,12 +253,94 @@ lage_stellen([whisper_zeile] + ollama_zeilen, ablage_lesbar=False,
 rc, aus = mitschreiben(teile.aus_dem_netz)
 pruefe("fehlt die Spracherkennung, bleibt es bei 1", [1, True],
        [rc, "Spracherkennung" in aus])
+pruefe("   und die letzte Zeile nennt sie (0.6.2)",
+       f"FEHLT|Spracherkennung {config.WHISPER_MODELL}: modell.bin",
+       aus.strip().splitlines()[-1])
 bau = (Path(__file__).resolve().parent.parent / "aktualisierung.sh") \
     .read_text(encoding="utf-8")
 pruefe("aktualisierung.sh meldet nur nach Rueckgabe 1 von --aus-dem-netz",
-       True, 'if als_benutzer "$PY_AKTIV" "$ORDNER/teile.py" --aus-dem-netz; '
-             'then\n      gut "grosse Teile da, soweit dieser Rechner sie '
-             'braucht"' in bau)
+       True, 'TEILE_RC="${PIPESTATUS[0]}"' in bau
+       and 'if [ "$TEILE_RC" = 0 ]; then\n      gut "grosse Teile da, soweit '
+           'dieser Rechner sie braucht"' in bau)
+pruefe("   und die Meldung nennt das Teil aus der Zeile FEHLT|", True,
+       "| tee \"$SICHERUNG/teile-netz.txt\" | grep -av '^FEHLT|'" in bau
+       and 'melden "Nach dem Update fehlen grosse Teile: ${TEILE_FEHLT:-'
+       in bau)
+
+titel("e) Es zaehlt nur, was die eingeschalteten Sprachen brauchen (0.6.2)")
+# Rostock, 0.5.5 -> 0.6.1: "Nach dem Update fehlen grosse Teile" kam
+# wieder, am Pult stand kein Befund. Der Pult prueft nur die Stimmen der
+# eingeschalteten Sprachen (systemcheck._stimmen), teile.py zaehlte alle
+# 21 aus teile.json -- darunter Twi, das es nie aus dem Netz gibt.
+# Welcher Grund es in Rostock war, sagt der Code allein nicht; seit
+# 0.6.2 sagt es die Meldung.
+stimm_zeilen = [e for e in eintraege if e["art"] == "stimmen"
+                and not e["pfad"].startswith("xx_XX")]
+lage_stellen(stimm_zeilen, ablage_lesbar=False, unit_da=True)
+for e in list((platte / "stimmen").iterdir()):
+    e.unlink()
+n_uk = Path(STIMMEN["uk"]).name
+n_tw = Path(STIMMEN["tw"]).name
+# Netz da: uk, es, pt kommen, Twi nicht.
+teile.PIPER_BASIS = (f"http://127.0.0.1:{dienst.server_address[1]}"
+                     f"/rhasspy/piper-voices/resolve/main")
+teile.eingeschaltete_sprachen = lambda: {"de", "uk", "es"}
+rc, aus = mitschreiben(teile.aus_dem_netz)
+print("      " + "\n      ".join(aus.strip().splitlines()[-3:]))
+pruefe("Twi nicht eingeschaltet: Rueckgabe 0, keine Zeile FEHLT|",
+       [0, False], [rc, "FEHLT|" in aus])
+pruefe("   Twi kam nicht, und es steht da, warum es nicht zaehlt", True,
+       f"{n_tw}.onnx (kommt nur ueber Stick" in aus
+       and "Sprache nicht eingeschaltet, zaehlt nicht" in aus)
+pruefe("   nicht eingeschaltete Stimmen werden trotzdem geholt (pt)", True,
+       (platte / "stimmen" / f"{Path(STIMMEN['pt']).name}.onnx").is_file())
+teile.eingeschaltete_sprachen = lambda: {"de", "uk", "tw"}
+for e in list((platte / "stimmen").iterdir()):
+    e.unlink()
+rc, aus = mitschreiben(teile.aus_dem_netz)
+zeile = aus.strip().splitlines()[-1]
+print("      " + zeile)
+pruefe("Twi eingeschaltet und nicht zu holen: Rueckgabe 1", 1, rc)
+pruefe("   die letzte Zeile nennt genau die Twi-Stimme und den Grund",
+       f"FEHLT|Stimme tw: {n_tw}.onnx (kommt nur ueber Stick oder Vorrat, "
+       f"nicht aus dem Netz)", zeile)
+# Ohne Netz: nur die eingeschalteten Stimmen zaehlen.
+for e in list((platte / "stimmen").iterdir()):
+    e.unlink()
+os.environ["DEVARENU_KEIN_NETZ"] = "1"
+try:
+    teile.eingeschaltete_sprachen = lambda: {"de", "en"}
+    rc, aus = mitschreiben(teile.aus_dem_netz)
+    pruefe("kein Netz, aber keine eingeschaltete Sprache betroffen: 0",
+           [0, False], [rc, "FEHLT|" in aus])
+    teile.eingeschaltete_sprachen = lambda: {"de", "uk"}
+    rc, aus = mitschreiben(teile.aus_dem_netz)
+    pruefe("kein Netz, Ukrainisch eingeschaltet: 1, die Stimme genannt",
+           [1, f"FEHLT|Stimme uk: {n_uk}.onnx (kein Netz); "
+               f"Stimme uk: {n_uk}.onnx.json (kein Netz)"],
+           [rc, aus.strip().splitlines()[-1]])
+finally:
+    os.environ.pop("DEVARENU_KEIN_NETZ", None)
+# zustand.json unlesbar: dann zaehlt jede Stimme, wie bis 0.6.1.
+pruefe("ohne lesbare Auswahl zaehlt jede Stimme", (True, True),
+       (teile.stimme_gebraucht(f"{n_tw}.onnx", None),
+        teile.stimme_gebraucht("xx_XX-fehlt0.onnx", {"de"})))
+pruefe("die Zeile FEHLT| kuerzt nach vier und bleibt eine Zeile",
+       'FEHLT|a; b; c; d; und 2 weitere',
+       teile.fehlt_zeile(["a", "b", "c", "d", "e", "f"]))
+pruefe("   ohne Anfuehrungszeichen und Umbruch", "FEHLT|a 'b' c/d",
+       teile.fehlt_zeile(['a "b"\nc\\d']))
+import zustand  # noqa: E402
+
+vorher_datei = zustand.DATEI
+zustand.DATEI = ord_ / "zustand.json"
+zustand.DATEI.write_text(json.dumps(
+    {"fassung": 3, "quelle": "de", "ziele": ["fa", "uk"]}), encoding="utf-8")
+try:
+    pruefe("eingeschaltete_sprachen: Quelle und Ziele aus zustand.json",
+           {"de", "fa", "uk"}, ECHTE_AUSWAHL())
+finally:
+    zustand.DATEI = vorher_datei
 
 dienst.shutdown()
 print()
