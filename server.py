@@ -1425,6 +1425,13 @@ class Werk:
                 print(warnung(f"Fehlform {sprache} blieb nach dem zweiten "
                               f"Versuch: {f['gefunden']} ({f['glossar']} "
                               f"{f['de']}). Gesendet wie sie ist."))
+        # Fuer das Testprotokoll (0.6.2): was die Fehlform-Wache tat.
+        fehlform_ausgang = None
+        if fehl:
+            fehlform_ausgang = (
+                "nicht_neu_schon_einmal" if zusatz
+                else "blieb" if fehlformen_finden(treffer, t, sprache)
+                else "behoben")
         if sprache in getattr(config, "SCHLEIFE_KAPPEN", ()):
             gekappt = schleife_kappen(t)
             if gekappt != t:
@@ -1462,6 +1469,16 @@ class Werk:
             t, befund["vollstaendig"] = self.fehlende_saetze_nachholen(
                 text, sprache, system_ohne_kontext, erste, t,
                 zweiter_aufruf, verworfen, neu_bis, stellen_um, treffer)
+        # Welche Wache eingegriffen hat, je mit ihrem Ausgang -- fuer
+        # das Testprotokoll (0.6.2). Nur feste Woerter. Leer ist der
+        # Normalfall.
+        befund["wachen"] = {name: ausgang for name, ausgang in (
+            ("zusatz", (zusatz or {}).get("ausgang")),
+            ("fehlform", fehlform_ausgang),
+            ("stelle", befund["stellen"][0]["ausgang"]
+             if befund["stellen"] else None),
+            ("vollstaendigkeit",
+             (befund["vollstaendig"] or {}).get("ausgang"))) if ausgang}
         if getattr(config, "ZAHLEN_MITSCHREIBEN", False):
             befund["zahlen_fehlen"] = stellenpruefung.zahlen_die_fehlen(
                 text, t)
@@ -1997,7 +2014,9 @@ class Werk:
                 # Text, den niemand gesagt hat (0.6.0): nur Zahlen.
                 "zusatz": befund.get("zusatz"),
                 # Fehlende Saetze (0.6.2, vollstaendigkeit.py): nur Zahlen.
-                "vollstaendig": befund.get("vollstaendig")}
+                "vollstaendig": befund.get("vollstaendig"),
+                # Welche Wache eingegriffen hat (0.6.2), je mit Ausgang.
+                "wachen": befund.get("wachen") or {}}
 
 
 # ================================================================
@@ -2565,7 +2584,7 @@ class Lauf:
         if self.pruefprotokoll.laeuft:
             self.pruefprotokoll.segment(
                 nummer, self.quelle, text, audiodauer, stt, gesamt,
-                ergebnisse)
+                ergebnisse, kontext=kontext)
         if self.segmentierer:
             lage = self.segmentierer.lage()
             if lage["stufe"] == "alarm" and nummer != self._letzte_warnung:

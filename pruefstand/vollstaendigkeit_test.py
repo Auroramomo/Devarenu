@@ -441,6 +441,34 @@ quelle = (WURZEL / "server.py").read_text(encoding="utf-8")
 pruefe("die Frist ist die der Stellenpruefung (neu_bis aus _ausliefern)",
        True, 'getattr(config, "STELLEN_NEU_BIS_S"' in quelle)
 
+titel("6) Fuer das Testprotokoll: welche Wache, mit Ausgang (0.6.2)")
+FAELLE = [
+    ("T1 keine", (DE, "en", VOLL), {}),
+    ("T2", (DE, "en", KURZ, VOLL), {"vollstaendigkeit": "behoben"}),
+    ("T7", (DE, "en", KURZ), {"vollstaendigkeit": "nicht_neu_rueckstand"}),
+    ("T8", (DE, "en", LANG_VOLL, VOLL), {"zusatz": "behoben"}),
+    ("T9", (DE, "en", LANG_VOLL, KURZ),
+     {"zusatz": "behoben", "vollstaendigkeit": "nicht_neu_schon_einmal"}),
+    ("T11", (DE_FEHL, "uk", UK_FEHL_VOLL, UK_VOLL), {"fehlform": "behoben"}),
+    ("T12", (DE_FEHL, "uk", UK_FEHL_VOLL, UK_KURZ),
+     {"fehlform": "blieb", "vollstaendigkeit": "zweite_verworfen"}),
+    ("T14", (DE_STELLE, "pt", PT_OHNE_VERS, PT_VOLL), {"stelle": "behoben"}),
+    ("T15", (DE_STELLE, "pt", PT_OHNE_VERS, PT_KURZ),
+     {"stelle": "blieb_unvollstaendig",
+      "vollstaendigkeit": "zweite_verworfen"}),
+]
+for name, args, soll in FAELLE:
+    e = uebersetzen(*args, kontext=C3,
+                    neu_bis=0.0 if name == "T7" else None)
+    pruefe(f"{name}: {soll or 'leer'}", soll, e.befund["wachen"])
+w = werk_bauen(LANG_VOLL, VOLL)
+with contextlib.redirect_stdout(io.StringIO()):
+    erg = w.eine_sprache(DE, "en", 1, None)
+pruefe("eine_sprache gibt 'wachen' weiter", {"zusatz": "behoben"},
+       erg.get("wachen"))
+pruefe("_ausliefern gibt den Kontext ans Testprotokoll", True,
+       "ergebnisse, kontext=kontext)" in quelle)
+
 print()
 if FEHLER:
     print(f"{ROT}{FEHLER} Fehler.{AUS}")

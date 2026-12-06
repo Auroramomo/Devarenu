@@ -141,7 +141,7 @@ class Protokoll:
     # --------------------------------------------------- schreiben
 
     def segment(self, nummer, quelle, text, audiodauer, stt_s, gesamt_s,
-                ergebnisse):
+                ergebnisse, kontext=None):
         """Eine Zeile. Fehler hier duerfen die Uebersetzung NIE stoppen.
 
         Das ist die wichtigste Zeile dieses Moduls. Was hier laeuft,
@@ -161,6 +161,14 @@ class Protokoll:
                 "stt_s": round(float(stt_s), 3),
                 "gesamt_s": round(float(gesamt_s), 3),
                 "text": text,
+                # Der Kontext, der mit diesem Abschnitt zum Modell ging
+                # (0.6.2), oder None. Keine neue Art von Daten: es ist
+                # der vorige erkannte Text, also derselbe Predigttext
+                # wie "text" -- und darum genauso behandelt, ungekuerzt,
+                # unter derselben Einwilligung und Frist. Ohne ihn liess
+                # sich eine fehlende Uebersetzung nicht nachstellen
+                # (Messung vom 05./06.12.2026).
+                "kontext": kontext or None,
                 "ziele": [],
             }
             for e in ergebnisse or []:
@@ -192,6 +200,16 @@ class Protokoll:
                 # Ausgang. Nur Zahlen.
                 if e.get("zusatz"):
                     ziel["zusatz"] = e["zusatz"]
+                # Fehlende Saetze (0.6.2, vollstaendigkeit.py): Saetze
+                # im Abschnitt, in der ersten, zweiten und gesendeten
+                # Uebersetzung, Dauer, Ausgang. Nur Zahlen.
+                if e.get("vollstaendig"):
+                    ziel["vollstaendig"] = e["vollstaendig"]
+                # Ob und welche Wache eingegriffen hat, je mit ihrem
+                # Ausgang (zusatz, fehlform, stelle, vollstaendigkeit).
+                # Fehlt das Feld, hat keine eingegriffen.
+                if e.get("wachen"):
+                    ziel["wachen"] = e["wachen"]
                 zeile["ziele"].append(ziel)
             with open(self.datei, "a", encoding="utf-8") as f:
                 f.write(json.dumps(zeile, ensure_ascii=False) + "\n")

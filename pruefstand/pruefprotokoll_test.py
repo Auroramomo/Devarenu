@@ -95,6 +95,44 @@ with tempfile.TemporaryDirectory() as o:
     pruefe("ein Fehler steht als Fehler darin", True,
            "Ollama" in letzte["ziele"][0]["fehler"])
 
+titel("2b) Kontext und Eingriffe der Wachen (0.6.2)")
+
+with tempfile.TemporaryDirectory() as o:
+    p = pruefprotokoll.Protokoll(Path(o) / "pp")
+    datei, _ = p.starten({"person_gefragt": True})
+    lang = "Ich hab euch lieb! " + "und noch ein Wort " * 40
+    p.segment(1, "de", "Ich hab euch lieb! Ihr seid toll! Amen", 3.0, 0.2,
+              0.9, ERGEBNISSE, kontext=lang)
+    zeile = json.loads(datei.read_text(encoding="utf-8").strip())
+    pruefe("der Kontext steht darin, ungekuerzt wie der Satz", lang,
+           zeile["kontext"])
+    pruefe("ohne Eingriff kein Feld 'wachen', kein 'vollstaendig'",
+           (False, False), ("wachen" in zeile["ziele"][0],
+                            "vollstaendig" in zeile["ziele"][0]))
+
+    fund = {"saetze_abschnitt": 3, "saetze_erste": 2, "saetze_zweite": 3,
+            "saetze_gesendet": 3, "dauer_s": 0.8, "aufruf": "vollstaendigkeit",
+            "ausgang": "behoben"}
+    mit_wache = [dict(ERGEBNISSE[0], vollstaendig=fund,
+                      wachen={"vollstaendigkeit": "behoben"}),
+                 dict(ERGEBNISSE[1], wachen={"zusatz": "behoben",
+                                             "fehlform": "blieb"})]
+    p.segment(2, "de", "Ihr seid toll! Amen", 3.0, 0.2, 0.9, mit_wache)
+    zeile = json.loads(datei.read_text(encoding="utf-8").strip()
+                       .splitlines()[-1])
+    pruefe("ohne Kontext: None", None, zeile["kontext"])
+    pruefe("der Fund der Vollstaendigkeit, nur Zahlen", fund,
+           zeile["ziele"][0]["vollstaendig"])
+    pruefe("welche Wache, mit Ausgang", {"vollstaendigkeit": "behoben"},
+           zeile["ziele"][0]["wachen"])
+    pruefe("mehrere Wachen je Sprache",
+           {"zusatz": "behoben", "fehlform": "blieb"},
+           zeile["ziele"][1]["wachen"])
+    p.segment(3, "de", "Amen", 1.0, 0.1, 0.2, ERGEBNISSE, kontext="")
+    zeile = json.loads(datei.read_text(encoding="utf-8").strip()
+                       .splitlines()[-1])
+    pruefe("leerer Kontext: None", None, zeile["kontext"])
+
 titel("3) Ein Fehler hier haelt die Uebersetzung nicht auf")
 
 with tempfile.TemporaryDirectory() as o:

@@ -597,8 +597,29 @@ Zielsprache und nur, wenn es einen gab:
 - `zahlen_fehlen` — Zahlen des Abschnitts, die in der Übersetzung nicht
   als Ziffern stehen. Kein Urteil: „12“ wird zu Recht „twelve“.
 
+**Seit 0.6.2** steht je Zeile auch der `kontext`, der mit dem Abschnitt
+zum Modell ging (ungekürzt wie der Satz selbst, `null` ohne Kontext),
+und je Zielsprache, wenn es etwas gab:
+
+- `vollstaendig` — die Übersetzung hatte weniger Sätze als der
+  Abschnitt. Nur Zahlen: `saetze_abschnitt`, `saetze_erste`,
+  `saetze_zweite`, `saetze_gesendet`, `dauer_s`, `aufruf` (welche Wache
+  den zweiten Aufruf hatte) und `ausgang`: `behoben`, `blieb`,
+  `nicht_neu_rueckstand`, `nicht_neu_schon_einmal` oder
+  `zweite_verworfen` (die zweite einer anderen Wache hatte weniger
+  Sätze als die erste; gesendet wurde die erste).
+- `wachen` — welche Wache eingegriffen hat, je mit ihrem Ausgang:
+  `zusatz`, `fehlform`, `stelle`, `vollstaendigkeit`. Fehlt das Feld,
+  hat keine eingegriffen. Bei `stelle` gibt es seit 0.6.2 auch
+  `blieb_unvollstaendig`: die zweite hatte die Stelle, aber weniger
+  Sätze als die erste.
+
 ```fish
 jq -c '.ziele[] | select(.stellen) | {sprache, stellen}' ergebnisse/pruefprotokolle/pruefprotokoll_*.jsonl
+```
+
+```fish
+jq -c '{nummer, ziele: [.ziele[] | select(.wachen) | {sprache, wachen}]} | select(.ziele | length > 0)' ergebnisse/pruefprotokolle/pruefprotokoll_*.jsonl
 ```
 
 Dieselben Funde stehen ohne Testprotokoll im Journal, eine Zeile je
