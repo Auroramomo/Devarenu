@@ -61,6 +61,7 @@ import grafikwacht
 import speicherwacht
 import dienst_ende
 import zusatztext
+import vollstaendigkeit
 import startkette
 import startanzeige
 
@@ -1278,10 +1279,13 @@ class Werk:
         Der Befund ist, was die Nachpruefung gefunden hat, fuer das
         Testprotokoll: "stellen" (stellen_nachpruefen) und
         "zahlen_fehlen" (stellenpruefung.zahlen_die_fehlen). Beides
-        leer heisst: nichts gefunden -- der Normalfall.
+        leer heisst: nichts gefunden -- der Normalfall. Dazu "zusatz"
+        (zusatztext_abweisen) und "vollstaendig"
+        (fehlende_saetze_nachholen, 0.6.2), je None ohne Fund.
 
-        neu_bis: bis zu diesem Zeitpunkt (time.perf_counter) darf die
-        Stellenpruefung noch einmal neu uebersetzen. None: immer."""
+        neu_bis: bis zu diesem Zeitpunkt (time.perf_counter) duerfen die
+        Stellenpruefung und die Vollstaendigkeits-Wache noch einmal neu
+        uebersetzen. None: immer."""
         treffer = self.glossar.finde_in(text, self.quelle)
         gtext = glossarzeilen(treffer, sprache, quelle=self.quelle)
         von = config.SPRACHNAMEN.get(self.quelle, self.quelle)
@@ -1339,19 +1343,34 @@ class Werk:
         if stellen_um:
             system += zaehlung.hinweis_bauen(stellen_um, sprache,
                                              trenner or ",")
+        kontext_teil = ""
         if kontext:
-            system += (f"\n\nDavor wurde bereits gesprochen und uebersetzt:"
-                       f"\n---\n{kontext}\n---\n"
-                       f"Das dient NUR der Einordnung: es sagt dir, woran "
-                       f"der neue Abschnitt anknuepft, welche Personen und "
-                       f"Dinge gemeint sind und in welchem Fall und "
-                       f"Geschlecht sie stehen. Uebersetze diesen Teil "
-                       f"NICHT und gib ihn NICHT aus. Setze nur den neuen "
-                       f"Abschnitt passend fort.")
+            kontext_teil = (
+                f"\n\nDavor wurde bereits gesprochen und uebersetzt:"
+                f"\n---\n{kontext}\n---\n"
+                f"Das dient NUR der Einordnung: es sagt dir, woran "
+                f"der neue Abschnitt anknuepft, welche Personen und "
+                f"Dinge gemeint sind und in welchem Fall und "
+                f"Geschlecht sie stehen. Uebersetze diesen Teil "
+                f"NICHT und gib ihn NICHT aus. Setze nur den neuen "
+                f"Abschnitt passend fort.")
+        glossar_teil = ""
         if gtext:
-            system += ("\n\nWortwahlvorgaben fuer einzelne Fachbegriffe. Sie "
-                       "sagen nichts ueber Satzbau oder Betonung.\n" + gtext)
+            glossar_teil = ("\n\nWortwahlvorgaben fuer einzelne Fachbegriffe. "
+                            "Sie sagen nichts ueber Satzbau oder Betonung.\n"
+                            + gtext)
+        # Derselbe Auftrag ohne den Kontext: fuer den zweiten Versuch der
+        # Vollstaendigkeits-Wache (0.6.2, vollstaendigkeit.py).
+        system_ohne_kontext = system + glossar_teil
+        system = system + kontext_teil + glossar_teil
         t = self._modell_fragen(system, text)
+        erste = t
+        # Fehlende Saetze (0.6.2): ob nachgezaehlt wird, und welche Wache
+        # den einen zweiten Aufruf verbraucht hat. Reihenfolge und
+        # Entscheidungstabelle in vollstaendigkeit.py.
+        zaehlen = vollstaendigkeit.gilt_fuer(sprache, self.quelle)
+        zweiter_aufruf = None
+        verworfen = None        # (Wache, zweite), wenn eine zu kurz war
         # Text, den niemand gesagt hat (0.6.0, zusatztext.py): deutlich
         # laenger als der Abschnitt, oder ein Zitat, das dort nicht
         # steht. Zuerst, vor allem anderen -- ein erfundener Bibeltext
@@ -1360,6 +1379,8 @@ class Werk:
         # uebersetzt": hoechstens ein zweiter Aufruf je Abschnitt und
         # Sprache.
         t, zusatz = self.zusatztext_abweisen(text, sprache, system, t)
+        if zusatz:
+            zweiter_aufruf = "zusatz"
         # Bekannte Fehlformen (config.FEHLFORMEN): einmal neu, mit
         # Hinweis; bleibt sie, geht es trotzdem hinaus -- ersetzt wird
         # nie. Ohne passenden Glossartreffer kostet das nichts.
@@ -1386,12 +1407,19 @@ class Werk:
                     hinweis += (f"\n  Nicht {f['falsch']} -- {f['grund']}.")
             vor_dem_hinweis = t
             t = self._modell_fragen(system + hinweis, text)
+            zweiter_aufruf = "fehlform"
             # Auch die zweite wird bewacht: ein Hinweis darf keinen
             # Text hervorbringen, den die erste nicht hatte.
             if zusatztext.an() and zusatztext.grund(text, t):
                 print(f"        Zusatztext {sprache}: die zweite "
                       f"Uebersetzung (Fehlform) hat {len(t)} Zeichen fuer "
                       f"{len(text)} -- es bleibt bei der ersten.")
+                t = vor_dem_hinweis
+            # Und sie darf keinen Satz verlieren, den die erste hatte
+            # (0.6.2).
+            elif zaehlen and vollstaendigkeit.ersetzt_nicht(
+                    text, vor_dem_hinweis, t):
+                verworfen = ("fehlform", t)
                 t = vor_dem_hinweis
             for f in fehlformen_finden(treffer, t, sprache):
                 print(warnung(f"Fehlform {sprache} blieb nach dem zweiten "
@@ -1418,11 +1446,22 @@ class Werk:
             for q in offen:
                 print(f"        Zaehlung {sprache}: {q} blieb, wie es war "
                       f"-- das Modell hat umformuliert.")
-        befund = {"stellen": [], "zahlen_fehlen": [], "zusatz": zusatz}
+        befund = {"stellen": [], "zahlen_fehlen": [], "zusatz": zusatz,
+                  "vollstaendig": None}
+        stellen_notiz = {}
         t, befund["stellen"] = self.stellen_nachpruefen(
             text, sprache, system, t, stellen_um, trenner or ",",
-            neu_bis=neu_bis, schon_neu=bool(fehl) or bool(zusatz),
-            glossartreffer=treffer)
+            neu_bis=neu_bis, schon_neu=zweiter_aufruf is not None,
+            glossartreffer=treffer, saetze_pruefen=zaehlen,
+            notiz=stellen_notiz)
+        if stellen_notiz.get("aufgerufen"):
+            zweiter_aufruf = "stelle"
+            if stellen_notiz.get("zu_kurz"):
+                verworfen = ("stelle", stellen_notiz.get("zweite") or "")
+        if zaehlen:
+            t, befund["vollstaendig"] = self.fehlende_saetze_nachholen(
+                text, sprache, system_ohne_kontext, erste, t,
+                zweiter_aufruf, verworfen, neu_bis, stellen_um, treffer)
         if getattr(config, "ZAHLEN_MITSCHREIBEN", False):
             befund["zahlen_fehlen"] = stellenpruefung.zahlen_die_fehlen(
                 text, t)
@@ -1482,7 +1521,8 @@ class Werk:
 
     def stellen_nachpruefen(self, text, sprache, system, erste,
                             stellen_um, trenner, neu_bis=None,
-                            schon_neu=False, glossartreffer=()):
+                            schon_neu=False, glossartreffer=(),
+                            saetze_pruefen=False, notiz=None):
         """Stehen Kapitel und Vers jeder Bibelstelle in der Uebersetzung?
         (0.5.5) Zurueck: (Uebersetzung, Funde).
 
@@ -1506,7 +1546,15 @@ class Werk:
         Jeder Fund geht ins Journal und, wenn es laeuft, ins
         Testprotokoll: die Stelle, die Sollangabe, was vorher und
         nachher dastand, die Dauer. Vom Satz steht dort nichts --
-        angabe_im_text() schneidet die Angabe heraus."""
+        angabe_im_text() schneidet die Angabe heraus.
+
+        saetze_pruefen (0.6.2): die zweite ersetzt die erste auch dann
+        nicht, wenn sie weniger Saetze hat als der Abschnitt und die
+        erste nicht (vollstaendigkeit.ersetzt_nicht); Ausgang dann
+        "blieb_unvollstaendig". notiz, ein dict: hier steht danach, ob
+        ein zweiter Aufruf gemacht wurde ("aufgerufen"), seine Antwort
+        ("zweite") und ob sie deshalb verworfen wurde ("zu_kurz")."""
+        notiz = {} if notiz is None else notiz
         if not (getattr(config, "STELLENPRUEFUNG", False)
                 and sprache in getattr(config, "STELLENPRUEFUNG_SPRACHEN", ())
                 and self.quelle == "de"):
@@ -1525,6 +1573,7 @@ class Werk:
             ausgang = "nicht_neu_rueckstand"
         else:
             beginn = time.perf_counter()
+            notiz["aufgerufen"] = True
             try:
                 zweite = self._modell_fragen(
                     system + stellenpruefung.hinweis_bauen(fehlen, trenner),
@@ -1535,6 +1584,7 @@ class Werk:
                 print(f"        Stelle {sprache}: zweiter Versuch "
                       f"gescheitert ({str(e)[:60]})")
             dauer = time.perf_counter() - beginn
+            notiz["zweite"] = zweite
             # Seit 0.6.0 auch: die zweite darf keinen Text enthalten,
             # den niemand gesagt hat (zusatztext.py). Eine Stelle, die
             # stimmt, mit einem Vers dahinter, den keiner gelesen hat,
@@ -1544,7 +1594,14 @@ class Werk:
                                               sprache)
                     and not (zusatztext.an()
                              and zusatztext.grund(text, zweite))):
-                t, ausgang = zweite, "behoben"
+                # Seit 0.6.2: und sie darf keinen Satz verlieren, den
+                # die erste hatte.
+                if saetze_pruefen and vollstaendigkeit.ersetzt_nicht(
+                        text, erste, zweite):
+                    ausgang = "blieb_unvollstaendig"
+                    notiz["zu_kurz"] = True
+                else:
+                    t, ausgang = zweite, "behoben"
             else:
                 ausgang = "blieb"
 
@@ -1575,6 +1632,10 @@ class Werk:
                 print(f"        {zeile} -- auch der zweite Versuch stimmt "
                       f"nicht ({fund['nachher'] or 'keine Antwort'}). "
                       f"Gesendet wie zuerst.")
+            elif ausgang == "blieb_unvollstaendig":
+                print(f"        {zeile} -- der zweite Versuch hat die "
+                      f"Stelle, aber weniger Saetze als die erste. "
+                      f"Gesendet wie zuerst.")
             elif ausgang == "nicht_neu_rueckstand":
                 print(f"        {zeile} -- nicht neu uebersetzt, der "
                       f"Abschnitt haengt schon hinterher. Gesendet wie "
@@ -1584,6 +1645,114 @@ class Werk:
                       f"Abschnitt wurde schon einmal neu uebersetzt. "
                       f"Gesendet wie sie ist.")
         return t, funde
+
+    def fehlende_saetze_nachholen(self, text, sprache, system_ohne_kontext,
+                                  erste, t, zweiter_aufruf, verworfen,
+                                  neu_bis, stellen_um, treffer):
+        """Hat die Uebersetzung weniger Saetze als der Abschnitt? (0.6.2)
+        Zurueck: (Uebersetzung, Fund oder None).
+
+        Aufgerufen zuletzt, nach Zusatztext, Fehlform und Stelle --
+        Reihenfolge und Entscheidungstabelle in vollstaendigkeit.py.
+
+          erste           die allererste Antwort des Modells
+          t               was nach den anderen Wachen hinausginge
+          zweiter_aufruf  welche Wache den zweiten Aufruf schon hatte
+                          ("zusatz", "fehlform", "stelle") oder None
+          verworfen       (Wache, zweite), wenn eine Wache eine zweite
+                          verwarf, weil sie Saetze verlor
+
+        Ist der zweite Aufruf noch frei und der Abschnitt nicht zu alt:
+        EINMAL neu, ohne Kontext. Die zweite gilt nur, wenn sie
+        vollstaendig ist und jede andere Wache besteht -- kein
+        Zusatztext, keine bekannte Fehlform, jede Bibelstelle da.
+
+        Im Fund und im Journal nur Zahlen, keine Warnstufe."""
+        n_abschnitt = vollstaendigkeit.saetze_zaehlen(text)
+        n_erste = vollstaendigkeit.saetze_zaehlen(erste)
+        n_jetzt = vollstaendigkeit.saetze_zaehlen(t)
+        # saetze_zweite: die zweite Uebersetzung, gleich welcher Wache,
+        # wenn es eine gab; saetze_gesendet: was hinausgeht.
+        fund = {"saetze_abschnitt": n_abschnitt, "saetze_erste": n_erste,
+                "saetze_zweite": None, "saetze_gesendet": n_jetzt,
+                "dauer_s": 0.0, "aufruf": zweiter_aufruf}
+        kopf = (f"        Vollstaendigkeit {sprache}: {n_erste} von "
+                f"{n_abschnitt} Saetzen")
+        if verworfen:
+            wache, zweite = verworfen
+            fund.update(ausgang="zweite_verworfen",
+                        saetze_zweite=vollstaendigkeit.saetze_zaehlen(zweite))
+            print(f"        Vollstaendigkeit {sprache}: die zweite "
+                  f"Uebersetzung ({wache}) hat {fund['saetze_zweite']} von "
+                  f"{n_abschnitt} Saetzen, die erste {n_erste} -- es bleibt "
+                  f"bei der ersten.")
+            return t, fund
+        if n_jetzt >= n_abschnitt:
+            if n_erste < n_abschnitt:
+                # Die zweite einer anderen Wache hat es mit behoben.
+                fund["ausgang"] = "behoben"
+                print(f"{kopf} -- mit dem zweiten Versuch ({zweiter_aufruf}) "
+                      f"{n_jetzt}.")
+                return t, fund
+            return t, None
+        if zweiter_aufruf:
+            fund["ausgang"] = "nicht_neu_schon_einmal"
+            print(f"{kopf}, gesendet {n_jetzt} -- nicht neu uebersetzt, "
+                  f"dieser Abschnitt wurde schon einmal neu uebersetzt "
+                  f"({zweiter_aufruf}).")
+            return t, fund
+        if neu_bis is not None and time.perf_counter() > neu_bis:
+            fund["ausgang"] = "nicht_neu_rueckstand"
+            print(f"{kopf} -- nicht neu uebersetzt, der Abschnitt haengt "
+                  f"schon hinterher.")
+            return t, fund
+
+        fund["aufruf"] = "vollstaendigkeit"
+        beginn = time.perf_counter()
+        zweite = ""
+        try:
+            zweite = self._modell_fragen(system_ohne_kontext, text)
+        except Exception as e:
+            print(f"{kopf} -- zweiter Versuch gescheitert "
+                  f"({type(e).__name__})")
+        dauer = time.perf_counter() - beginn
+        fund["dauer_s"] = round(dauer, 3)
+        fund["saetze_zweite"] = (vollstaendigkeit.saetze_zaehlen(zweite)
+                                 if zweite else None)
+        grund = ""
+        if not zweite:
+            grund = "keine Antwort"
+        elif vollstaendigkeit.weniger_saetze(text, zweite):
+            grund = f"auch ohne Kontext nur {fund['saetze_zweite']}"
+        elif zusatztext.an() and zusatztext.grund(text, zweite):
+            grund = "die zweite hat Zusatztext"
+        elif fehlformen_finden(treffer, zweite, sprache):
+            grund = "die zweite hat eine bekannte Fehlform"
+        elif self._stellen_fehlen(text, sprache, stellen_um, zweite):
+            grund = "in der zweiten fehlt eine Bibelstelle"
+        if grund:
+            fund["ausgang"] = "blieb"
+            print(f"{kopf} -- neu ohne Kontext in {dauer:.2f}s, aber "
+                  f"{grund}. Gesendet wie zuerst.")
+            return t, fund
+        fund["ausgang"] = "behoben"
+        fund["saetze_gesendet"] = fund["saetze_zweite"]
+        print(f"{kopf} -- neu ohne Kontext in {dauer:.2f}s: "
+              f"{fund['saetze_zweite']} Saetze.")
+        return zweite, fund
+
+    def _stellen_fehlen(self, text, sprache, stellen_um, kandidat):
+        """Die Bibelstellen des Abschnitts, die in kandidat nicht stehen
+        -- nach denselben Regeln wie stellen_nachpruefen, und leer, wo
+        die Stellenpruefung nicht gilt."""
+        if not (getattr(config, "STELLENPRUEFUNG", False)
+                and sprache in getattr(config, "STELLENPRUEFUNG_SPRACHEN", ())
+                and self.quelle == "de"):
+            return []
+        soll = stellenpruefung.sollangaben(
+            text, stellen_um, lambda nr, buch: self.buchname_in(
+                nr, buch, sprache))
+        return stellenpruefung.fehlende_angaben(soll, kandidat) if soll else []
 
     def _modell_fragen(self, system, text):
         """Ein Aufruf des Uebersetzungsmodells, die Antwort bereinigt.
@@ -1826,7 +1995,9 @@ class Werk:
                 "stellen": befund.get("stellen", []),
                 "zahlen_fehlen": befund.get("zahlen_fehlen", []),
                 # Text, den niemand gesagt hat (0.6.0): nur Zahlen.
-                "zusatz": befund.get("zusatz")}
+                "zusatz": befund.get("zusatz"),
+                # Fehlende Saetze (0.6.2, vollstaendigkeit.py): nur Zahlen.
+                "vollstaendig": befund.get("vollstaendig")}
 
 
 # ================================================================

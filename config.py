@@ -441,6 +441,32 @@ ZUSATZTEXT_WACHE = True
 ZUSATZTEXT_FAKTOR = 2.0
 ZUSATZTEXT_SOCKEL = 40
 
+# ------------------------------------------ Fehlende Saetze (0.6.2)
+#
+# Hat die Uebersetzung weniger Saetze als der Abschnitt, wird einmal
+# neu uebersetzt, OHNE Kontext. Besteht auch die zweite nicht, geht die
+# erste hinaus; im Journal stehen nur Zahlen. Hoechstens ein zweiter
+# Aufruf je Abschnitt und Sprache, gemeinsam mit den anderen Wachen;
+# die Zusatztext-Wache hat Vorrang. Die Frist ist dieselbe wie bei der
+# Stellenpruefung (STELLEN_NEU_BIS_S). Zaehlweise, Messung und die
+# Entscheidungstabelle in vollstaendigkeit.py.
+#
+# Anlass: Messung vom 05.12.2026 -- steht der Anfang eines Abschnitts
+# im Kontext, laesst gemma4 12b ihn oft weg (bis 57 von 80 Laeufen).
+# Gezaehlt an 4981 vollstaendigen Uebersetzungen: kein falscher Alarm;
+# erkannt 134 von 135 unvollstaendigen.
+#
+# AUSSCHALTEN: VOLLSTAENDIGKEIT_WACHE = False. Dann wird weder gezaehlt
+# noch neu uebersetzt noch mitgeschrieben.
+VOLLSTAENDIGKEIT_WACHE = True
+
+# NUR fuer diese Zielsprachen -- die mit Messwerten: en, ru, uk, fa aus
+# der Messung vom 05.12.2026 (Auslassungen und Fehlalarme), dazu es und
+# pt aus der Probe vom 13.11.2026 (1872 Stellensaetze in sechs
+# Sprachen, kein Fehlalarm). Twi nicht: dafuer gibt es keine Messung,
+# und seine Uebersetzungen gehen ohnehin durch schleife_kappen.
+VOLLSTAENDIGKEIT_SPRACHEN = {"en", "ru", "uk", "es", "pt", "fa"}
+
 # Zahlen, die im Abschnitt als Ziffern stehen und in der Uebersetzung
 # nicht, ins Testprotokoll schreiben. NUR mitschreiben, keine Wirkung
 # auf die Ausgabe: "12 Koerbe" wird zu Recht "twelve baskets". Siehe
