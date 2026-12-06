@@ -217,11 +217,15 @@ wieder_anhaengen() {
 # Welche Units gesichert und zurueckgeholt werden. Dieselbe Liste wie
 # in stick_update.sh und aktualisierung.sh -- online_test.sh
 # vergleicht sie, damit die drei nicht auseinanderlaufen.
+# devarenu-llama.service seit 0.6.2; wirkt erst ab dem Update NACH
+# 0.6.2, weil beim Einspielen von 0.6.2 noch dieses Skript in der alten
+# Fassung laeuft.
 UNITS_GESICHERT="devarenu.service devarenu-stick@.service \
 devarenu-update.service devarenu-update.timer \
 devarenu-fenster.service devarenu-fenster.timer \
 devarenu-fenster-wecker.service \
-devarenu-onlineupdate.service devarenu-onlineupdate.timer"
+devarenu-onlineupdate.service devarenu-onlineupdate.timer \
+devarenu-llama.service"
 
 # DER RUECKWEG.
 #

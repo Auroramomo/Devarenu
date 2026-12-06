@@ -107,11 +107,17 @@ EINHAENGEPUNKT=/run/devarenu-stick
 # Kern von keiner versionierten Datei abhaengen darf -- er ist der
 # Rettungsweg. Gegen das Auseinanderlaufen vergleicht
 # pruefstand/online_test.sh die beiden.
+#
+# Seit 0.6.2 auch devarenu-llama.service: ohne sie holte ein Rueckweg
+# alle Units zurueck, nur die des Sprachmodell-Servers nicht. Wirkt erst
+# ab dem Update NACH 0.6.2 -- beim Einspielen von 0.6.2 laeuft noch
+# dieser Kern in der alten Fassung, mit der alten Liste.
 UNITS_GESICHERT="devarenu.service devarenu-stick@.service \
 devarenu-update.service devarenu-update.timer \
 devarenu-fenster.service devarenu-fenster.timer \
 devarenu-fenster-wecker.service \
-devarenu-onlineupdate.service devarenu-onlineupdate.timer"
+devarenu-onlineupdate.service devarenu-onlineupdate.timer \
+devarenu-llama.service"
 
 # Die Kopie der Schluesselliste, gegen die die Signatur geprueft wird.
 # Sie bekommt BEWUSST keinen eigenen Schalter: eine Umgebungsvariable,

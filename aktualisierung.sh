@@ -87,11 +87,18 @@ UNIT_ORDNER="${DEVARENU_UNIT_ORDNER:-/etc/systemd/system}"
 # haette ein halb zurueckgerolltes Fenster hinterlassen. Dieselbe
 # Liste steht in stick_update.sh; online_test.sh vergleicht die
 # beiden, damit sie nicht auseinanderlaufen.
+#
+# devarenu-llama.service seit 0.6.2. Diese Liste gilt nur, wenn der
+# Aufrufer keine Sicherung mitbrachte (unten); sonst sichert der Kern
+# mit SEINER Liste, und beim Einspielen von 0.6.2 ist das noch die alte
+# ohne llama-Unit. Fuer diesen einen Sprung sorgt llama_einrichten.py
+# selbst: es nimmt die bisherige Unit vor dem Umschreiben auf.
 UNITS_GESICHERT="devarenu.service devarenu-stick@.service \
 devarenu-update.service devarenu-update.timer \
 devarenu-fenster.service devarenu-fenster.timer \
 devarenu-fenster-wecker.service \
-devarenu-onlineupdate.service devarenu-onlineupdate.timer"
+devarenu-onlineupdate.service devarenu-onlineupdate.timer \
+devarenu-llama.service"
 UDEV_REGEL="${DEVARENU_UDEV_REGEL:-/etc/udev/rules.d/99-$NAME-stick.rules}"
 
 cd "$ORDNER"
@@ -684,10 +691,17 @@ fi
 #
 # Zeitgrenze 45 Minuten fuer alles; timeout darum herum als zweiter
 # Riegel, falls Python selbst haengt.
+#
+# Besteht eine neue Unit die Probe nicht, setzt llama_einrichten.py
+# seit 0.6.2 die bisherige wieder ein -- aus der Sicherung dieses
+# Updates, wenn sie dort steht, sonst aus seiner eigenen Abschrift von
+# vor dem Umschreiben (beim Einspielen von 0.6.2 sicherte noch der alte
+# Kern, ohne llama-Unit).
 LLAMA_SATZ=""
 if [ -f "$ORDNER/llama_einrichten.py" ] && [ -x "$PY_AKTIV" ]; then
   blau "Sprachmodell-Server (llama-server)"
-  LLAMA_AUS="$(cd "$ORDNER" && timeout 3000 "$PY_AKTIV" \
+  LLAMA_AUS="$(cd "$ORDNER" && timeout 3000 \
+                 env DEVARENU_LLAMA_SICHERUNG="$SICHERUNG/units" "$PY_AKTIV" \
                  "$ORDNER/llama_einrichten.py" --frist 2700 2>&1)"
   LLAMA_RC=$?
   printf '%s\n' "$LLAMA_AUS" | grep -v '^ERGEBNIS|' | sed 's/^/   /'

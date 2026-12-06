@@ -97,6 +97,9 @@ UNIT = _env("DEVARENU_LLAMA_UNIT", "devarenu-llama")
 SYSTEMCTL = _env("DEVARENU_SYSTEMCTL", "systemctl").split()
 NVIDIA_SMI = _env("DEVARENU_NVIDIA_SMI", "nvidia-smi")
 BENUTZERUNIT = os.environ.get("DEVARENU_LLAMA_BENUTZERUNIT") == "1"
+# Der Ordner units/ der Sicherung des laufenden Updates (0.6.2, von
+# aktualisierung.sh). Leer: kein Update, etwa dienst.sh --llama.
+SICHERUNG = _env("DEVARENU_LLAMA_SICHERUNG", "")
 LAGE = BASIS / "update" / "llama-lage.json"
 
 
@@ -501,6 +504,49 @@ def unit_schreiben():
     return True
 
 
+def bisherige_unit():
+    """Der Text der Unit, wie sie vor diesem Lauf war, oder None, wenn es
+    keine gab. (0.6.2)
+
+    Zuerst aus der Sicherung des Updates. Steht sie dort nicht, die
+    Datei, wie sie jetzt dasteht -- vor dem Umschreiben gelesen. Das ist
+    kein Notbehelf, sondern beim Einspielen von 0.6.2 der Normalfall:
+    dann hat noch der Kern der alten Fassung gesichert, und dessen Liste
+    kennt devarenu-llama.service nicht. Ab dem naechsten Update steht
+    sie in der Sicherung. Beide sind derselbe Text: ausser dieser Datei
+    schreibt im Update niemand die Unit."""
+    namen = []
+    if SICHERUNG:
+        namen.append(Path(SICHERUNG) / f"{UNIT}.service")
+    namen.append(UNIT_ORDNER / f"{UNIT}.service")
+    for datei in namen:
+        try:
+            return datei.read_text(encoding="utf-8")
+        except OSError:
+            continue
+    return None
+
+
+def bisherige_einsetzen(alt, llama_lief, ollama_war):
+    """Die Probe ist gescheitert, und es gab vorher eine Unit: die
+    bisherige zurueck und laufen lassen, was vorher lief. (0.6.2)
+
+    Bis 0.6.1 wurde die Unit in diesem Fall geloescht und Ollama
+    gestartet -- seit dem Umstieg ist Ollama aber abgeschaltet, und
+    dann uebersetzte nichts mehr. Eingeschaltet oder nicht bleibt die
+    Unit, wie sie war: einrichten() schaltet erst nach bestandener
+    Probe ein."""
+    datei = UNIT_ORDNER / f"{UNIT}.service"
+    UNIT_ORDNER.mkdir(parents=True, exist_ok=True)
+    datei.write_text(alt, encoding="utf-8")
+    os.chmod(datei, 0o644)
+    systemctl("daemon-reload")
+    if llama_lief:
+        systemctl("restart", f"{UNIT}.service", frist=480)
+    if ollama_war:
+        systemctl("start", "ollama")
+
+
 # -------------------------------------------------------------- Probe
 
 def karte():
@@ -634,6 +680,10 @@ def einrichten(frist_ende):
     name = config.LLAMA_GGUF_NAME
     sag(f"Modell {name}: {bereitstellen(name, frist_ende, ollama_blob(name))}")
 
+    # Was vorher dastand und lief -- fuer den Fall, dass die neue Unit
+    # die Probe nicht besteht (0.6.2, bisherige_einsetzen).
+    alte_unit = bisherige_unit()
+    llama_lief = alte_unit is not None and aktiv(f"{UNIT}.service")
     if unit_schreiben():
         sag(f"Unit {UNIT}.service geschrieben (nur 127.0.0.1)")
 
@@ -653,7 +703,22 @@ def einrichten(frist_ende):
         kette = startkette.lesen("llama", nur_lebend=False) or {}
         p = {"ok": False, "grund": (f"Startpruefung: {kette['grund']}"
                                     if kette.get("grund") else str(f))}
+    if not p.get("ok") and alte_unit is not None:
+        # Es gab vorher eine Unit (0.6.2): die bisherige zurueck, nicht
+        # loeschen. Sonst uebersetzte nach einem Umbau, dessen Probe
+        # scheitert, gar nichts mehr -- Ollama ist seit dem Umstieg aus.
+        systemctl("stop", f"{UNIT}.service")
+        try:
+            bisherige_einsetzen(alte_unit, llama_lief, ollama_war)
+        except Abbruch as f:
+            raise Abbruch(f"Probe nicht bestanden: {p.get('grund')}; die "
+                          f"bisherige Unit liess sich nicht wieder "
+                          f"starten ({f})")
+        raise Abbruch(f"Probe nicht bestanden: {p.get('grund')}; die "
+                      f"bisherige Unit ist wieder eingesetzt")
     if not p.get("ok"):
+        # Es gab vorher keine Unit: wie seit 0.5.3 -- entfernen, Ollama
+        # bleibt.
         systemctl("stop", f"{UNIT}.service")
         systemctl("disable", f"{UNIT}.service")
         # Die Unit muss WEG, abschalten genuegt nicht (29.10.2026).

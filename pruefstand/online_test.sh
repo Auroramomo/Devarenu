@@ -353,6 +353,7 @@ cd "$DEV_ORDNER"
 git merge --ff-only --quiet "$DEV_REF^{commit}" || exit 1
 echo "NEUE UNIT"   > "$DEVARENU_UNIT_ORDNER/devarenu.service"
 echo "NEUER TIMER" > "$DEVARENU_UNIT_ORDNER/devarenu-fenster.timer"
+echo "NEUE LLAMA-UNIT" > "$DEVARENU_UNIT_ORDNER/devarenu-llama.service"
 printf '{"kaputt": true}' > "$DEV_ORDNER/zustand.json"
 echo "SIE-LIEF" >> "$DEV_ORDNER/kaputt.log"
 echo "MELDUNG|mittendrin gescheitert"
@@ -377,6 +378,7 @@ chmod 600 "$R8/zustand.json"
 U8="$BASIS/u8"; mkdir -p "$U8"
 echo "ALTE UNIT"           > "$U8/devarenu.service"
 echo "ALTER FENSTER-TIMER" > "$U8/devarenu-fenster.timer"
+echo "ALTE LLAMA-UNIT"     > "$U8/devarenu-llama.service"
 VOR8="$(git -C "$R8" rev-parse HEAD)"
 ZUSTAND_VOR="$(md5sum < "$R8/zustand.json")"
 
@@ -397,6 +399,12 @@ pruefe "die Fassung ist wieder 0.9.0" "0.9.0" "$(cat "$R8/VERSION")"
 pruefe "die Unit ist zurueckgeholt" "ALTE UNIT" "$(cat "$U8/devarenu.service")"
 pruefe "auch die des Wartungsfensters" "ALTER FENSTER-TIMER" \
   "$(cat "$U8/devarenu-fenster.timer")"
+# Seit 0.6.2 auch die von llama-server. Neu gestartet wird beim
+# Zurueckgehen nur der Dienst (unten: genau einmal).
+pruefe "und die von llama-server (seit 0.6.2)" "ALTE LLAMA-UNIT" \
+  "$(cat "$U8/devarenu-llama.service")"
+pruefe "  das steht im Lauf" "ja" \
+  "$(printf '%s' "$AUS8" | grep -q 'devarenu-llama.service zurueckgeholt' && echo ja || echo nein)"
 pruefe "zustand.json ist zurueckgeholt" "$ZUSTAND_VOR" \
   "$(md5sum < "$R8/zustand.json")"
 pruefe "der Dienst wurde neu gestartet" "1" \
@@ -507,8 +515,9 @@ pruefe "Kern und versionierte Logik" "$(liste "$ECHT/stick_update.sh")" \
 pruefe "Kern und Online-Weg" "$(liste "$ECHT/stick_update.sh")" \
   "$(liste "$ECHT/aktualisieren.sh")"
 # Neun seit 0.4.0: devarenu-onlineupdate.service und .timer sind
-# dazugekommen, der Weg hinter dem Knopf "Jetzt aktualisieren".
-pruefe "und es sind die neun, die es gibt" "9" \
+# dazugekommen, der Weg hinter dem Knopf "Jetzt aktualisieren". Zehn
+# seit 0.6.2: devarenu-llama.service.
+pruefe "und es sind die zehn, die es gibt" "10" \
   "$(liste "$ECHT/stick_update.sh" | wc -l)"
 
 titel "10) Autoupdate im Fenster: wann es laeuft und wann nicht"

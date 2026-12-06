@@ -397,7 +397,99 @@ pruefe("llama-server ist aus", (False, False),
 pruefe("llama-lage.json sagt nein", False, r.lage.get("eingerichtet"))
 pruefe("und der Satz nennt, wer jetzt uebersetzt", True,
        r.ergebnis().endswith("Es uebersetzt weiter: Ollama."))
+pruefe("ohne vorherige Unit: sie ist weg (wie seit 0.5.3)", False,
+       (r.ort / "units" / "devarenu-llama.service").exists())
 r.weg()
+
+titel("4b) Die Probe scheitert, es gab vorher eine Unit: die alte zurueck")
+# Rostock nach dem Umstieg: llama-server laeuft mit der Unit von 0.5.5,
+# Ollama ist abgeschaltet. Das Update bringt eine neue Vorlage, und die
+# neue Unit besteht die Probe nicht. Bis 0.6.1 wurde die Unit geloescht
+# -- dann uebersetzte nichts mehr.
+alt = subprocess.run(["git", "-C", str(WURZEL), "show",
+                      "v0.5.5:devarenu-llama.service.vorlage"],
+                     capture_output=True, text=True)
+if alt.returncode == 0:
+    r = Lauf("zurueck")
+    vorlage = r.kopie / "system" / "devarenu-llama.service.vorlage"
+    shutil.copy2(vorlage, r.ort / "vorlage-neu")
+    vorlage.write_text(alt.stdout)
+    r.starten()
+    unit_alt = (r.ort / "units" / "devarenu-llama.service").read_text()
+    pruefe("Ausgangslage: llama-server mit der Unit von 0.5.5, Ollama aus",
+           (0, True, True, False, False),
+           (r.rc, r.aktiv("devarenu-llama"), r.an("devarenu-llama"),
+            r.aktiv("ollama"), r.an("ollama")))
+    shutil.copy2(r.ort / "vorlage-neu", vorlage)
+    r.starten(llama=DENKT)
+    print("      " + r.ergebnis())
+    log = r.systemctl()
+    pruefe("Rueckgabe 1 (nicht eingerichtet)", 1, r.rc)
+    pruefe("die neue Unit wurde geschrieben und probiert", True,
+           "restart devarenu-llama" in log)
+    pruefe("danach steht wieder die alte Unit da, Wort fuer Wort", unit_alt,
+           (r.ort / "units" / "devarenu-llama.service").read_text())
+    pruefe("  mit den Rechten 644", "0o644", oct(os.stat(
+        r.ort / "units" / "devarenu-llama.service").st_mode & 0o777))
+    pruefe("systemd neu geladen, dann llama-server wieder gestartet", True,
+           log.rindex("daemon-reload") < log.rindex("restart devarenu-llama"))
+    pruefe("llama-server laeuft und bleibt eingeschaltet", (True, True),
+           (r.aktiv("devarenu-llama"), r.an("devarenu-llama")))
+    pruefe("nie abgeschaltet", False, "disable devarenu-llama" in log)
+    pruefe("Ollama bleibt, wie es war: aus, nicht angefasst",
+           (False, False, False),
+           (r.aktiv("ollama"), r.an("ollama"),
+            any(f"{b} ollama" in log or f"{b} --now ollama" in log
+                for b in ("start", "stop", "enable", "disable"))))
+    pruefe("der Satz sagt es und nennt, wer uebersetzt", (True, True, True),
+           ("Probe nicht bestanden" in r.ergebnis(),
+            "die bisherige Unit ist wieder eingesetzt" in r.ergebnis(),
+            r.ergebnis().endswith("Es uebersetzt weiter: llama-server.")))
+    pruefe("llama-lage.json sagt nein", False, r.lage.get("eingerichtet"))
+
+    titel("4c) Dasselbe, die alte Unit aus der Sicherung des Updates")
+    # Ab dem Update nach 0.6.2 steht sie in der Sicherung (der Kern
+    # sichert sie mit). Dann gilt die aus der Sicherung.
+    sicherung = r.ort / "sicherung-units"
+    sicherung.mkdir()
+    (sicherung / "devarenu-llama.service").write_text(
+        unit_alt + "# aus der Sicherung\n")
+    (r.ort / "units" / "devarenu-llama.service").write_text(unit_alt)
+    a = os.environ.get("DEVARENU_LLAMA_SICHERUNG")
+    os.environ["DEVARENU_LLAMA_SICHERUNG"] = str(sicherung)
+    try:
+        r.starten(llama=DENKT)
+    finally:
+        if a is None:
+            os.environ.pop("DEVARENU_LLAMA_SICHERUNG", None)
+        else:
+            os.environ["DEVARENU_LLAMA_SICHERUNG"] = a
+    print("      " + r.ergebnis())
+    pruefe("Rueckgabe 1", 1, r.rc)
+    pruefe("es steht die Unit aus der Sicherung da",
+           unit_alt + "# aus der Sicherung\n",
+           (r.ort / "units" / "devarenu-llama.service").read_text())
+    pruefe("llama-server laeuft und ist eingeschaltet", (True, True),
+           (r.aktiv("devarenu-llama"), r.an("devarenu-llama")))
+    r.weg()
+
+    titel("4d) Unit da, aber Ollama lief (llama-server nicht): Ollama zurueck")
+    r = Lauf("zurueck-ollama")
+    (r.ort / "units").mkdir()
+    (r.ort / "units" / "devarenu-llama.service").write_text("ALTE UNIT\n")
+    r.starten(llama=DENKT)
+    print("      " + r.ergebnis())
+    pruefe("Rueckgabe 1", 1, r.rc)
+    pruefe("die alte Unit steht wieder da", "ALTE UNIT\n",
+           (r.ort / "units" / "devarenu-llama.service").read_text())
+    pruefe("Ollama laeuft wieder, llama-server nicht", (True, True, False),
+           (r.aktiv("ollama"), r.an("ollama"), r.aktiv("devarenu-llama")))
+    pruefe("der Satz nennt Ollama", True,
+           r.ergebnis().endswith("Es uebersetzt weiter: Ollama."))
+    r.weg()
+else:
+    print("   !     v0.5.5 gibt es nicht als Tag -- Fall nicht geprueft")
+    FEHLER += 1
 
 titel("5) Kein Internet, keine Teile: uebersprungen und gemeldet")
 r = Lauf("offline", blob=False)
