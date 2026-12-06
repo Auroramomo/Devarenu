@@ -9,6 +9,8 @@
 #    steht (Kurzfassung oben), wann es zwei Meldungen werden, dass "leer"
 #    so heisst, dass nichts aus zustand.json, netz.json, meldung.json
 #    hinausgeht, und dass auf dem Stick-Weg nicht auf Netz gewartet wird.
+#    Seit 0.6.2: dass er auf die Startkette wartet, hoechstens 60 s
+#    (A7 bis A9), und nur echte oom-Ereignisse zaehlt (A1).
 # B. Das ganze Update von v0.6.0 auf diesen Stand, ueber den Kern von
 #    v0.6.0 wie im Wartungsfenster (DEVARENU_UEBER_FENSTER=1): der
 #    Bericht geht hinaus, die Zeile "Übersetzung: ..." bleibt die letzte
@@ -27,8 +29,9 @@
 # aktualisierung.sh ausgibt -- der Kern wirft seinen Mitschnitt weg.
 # Hinaus geht nichts.
 #
-# Die Faelle "haengt", "enkel" und "taub" dauern mit Absicht je etwa 90
-# Sekunden: die Zeitgrenze in aktualisierung.sh steht fest.
+# Die Faelle "enkel" und "taub" dauern mit Absicht je etwa 90 Sekunden,
+# "haengt" etwa 160 und A9 etwa 150: die Zeitgrenzen in
+# systembericht.sh und aktualisierung.sh stehen fest.
 
 set -u
 ECHT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -147,7 +150,12 @@ printf '%s\n' \
 printf '%s\n' \
   '2026-11-12T09:14:04+0100 gemeinde systemd[1]: devarenu.service: A process of this unit has been killed by the OOM killer.' \
   '2026-11-12T09:14:05+0100 gemeinde systemd[1]: devarenu.service: Main process exited, code=killed, status=9/KILL' \
-  '2026-11-12T09:14:06+0100 gemeinde python[5151]: Aufnahme beendet' > "$DATEN/dienste.txt"
+  "2026-11-12T09:14:05+0100 gemeinde systemd[1]: devarenu.service: Failed with result 'oom-kill'." \
+  '2026-11-12T09:14:06+0100 gemeinde python[5151]: Aufnahme beendet' \
+  '2026-11-14T13:02:10+0100 gemeinde systemd[1]: devarenu.service: Main process exited, code=killed, status=15/TERM' \
+  '2026-11-14T13:02:11+0100 gemeinde systemd[1]: devarenu-llama.service: Consumed 3min 12.345s CPU time, 9.1G memory peak.' \
+  '2026-11-14T13:02:12+0100 gemeinde systemd[1]: devarenu-llama.service: Deactivated successfully.' \
+  > "$DATEN/dienste.txt"
 printf '%s\n' \
   '2026-11-16T08:30:41+0100 gemeinde python[811]: cuda_abwarten: CUDA meldet 1 Geraet nach 4 s' \
   '2026-11-16T08:30:52+0100 gemeinde python[830]: startkette: llama-server rechnet auf der Karte (9.6 GB)' \
@@ -230,8 +238,15 @@ pruefe "  wie weit das Journal reicht" \
   "$(text gut 1 | sed -n 's/^Journal: *//p')"
 pruefe "  auffaellig: der oom-kill im Kernel" "ja" \
   "$(ja_nein grep -q '^- Kernel-Journal: 2 Zeile(n) zu oom in 14 Tagen$' "$BASIS/post-gut/1.text")"
-pruefe "  auffaellig: der oom-kill beim Dienst" "ja" \
-  "$(ja_nein grep -q '^- Dienste: 2 Zeile(n) zu oom oder kill in 14 Tagen$' "$BASIS/post-gut/1.text")"
+# Gezaehlt nur die beiden echten Ereignisse ("OOM killer", "oom-kill"),
+# nicht das Beenden mit TERM, nicht "memory peak", nicht das KILL danach
+# (0.6.2; Rostock zaehlte vorher 2072).
+pruefe "  auffaellig: der oom-kill beim Dienst, nur echte Ereignisse" "ja" \
+  "$(ja_nein grep -q '^- Dienste: 2 Zeile(n) zu oom-Ereignissen in 14 Tagen$' "$BASIS/post-gut/1.text")"
+pruefe "  aufgelistet bleiben auch TERM und memory peak" "ja ja" \
+  "$(for w in 'status=15/TERM' 'memory peak'; do ja_nein grep -q "$w" "$BASIS/post-gut/1.text"; done | paste -sd ' ')"
+pruefe "  gewartet: 0 s (die Kette war fertig)" "0 s auf die Startkette" \
+  "$(text gut 1 | sed -n 's/^Gewartet: *//p')"
 pruefe "  sonst nichts auffaellig (Startkette ok, Units vollstaendig)" 2 \
   "$(text gut 1 | grep -c '^- ')"
 for abschnitt in "startkette.py --stand" "free -h" "swapon --show" \
@@ -295,8 +310,8 @@ pruefe "Zeilen auf 160 Zeichen gekuerzt" "ja" \
   "$(ja_nein grep -q ' \[\.\.\.\]$' "$BASIS/post-viel/2.text")"
 pruefe "die Kurzfassung zaehlt alle 52 Kernel-Zeilen" "ja" \
   "$(ja_nein grep -q '^- Kernel-Journal: 52 Zeile(n) zu oom in 14 Tagen$' "$BASIS/post-viel/1.text")"
-pruefe "  und bei den Diensten nur oom und kill, nicht jedes 'memory'" "ja" \
-  "$(ja_nein grep -q '^- Dienste: 2 Zeile(n) zu oom oder kill in 14 Tagen$' "$BASIS/post-viel/1.text")"
+pruefe "  und bei den Diensten nur oom-Ereignisse, nicht jedes 'memory'" "ja" \
+  "$(ja_nein grep -q '^- Dienste: 2 Zeile(n) zu oom-Ereignissen in 14 Tagen$' "$BASIS/post-viel/1.text")"
 
 titel "A3) Leeres Journal, kein Swap, keine Units"
 LEER="$BASIS/journal-leer"; mkdir -p "$LEER"
@@ -340,6 +355,61 @@ rm -f "$KOPIE/ENTWICKLUNG"; cp "$ECHT/entwicklung.py" "$KOPIE/entwicklung.py"
 pruefe "die Zeile" "!     Systembericht nicht geschickt: Entwicklungsrechner, hier wird nichts gesendet" \
   "$(sed 's/^ *//' "$BASIS/a-entw.klar")"
 pruefe "nichts hinausgegangen" "" "$(cat "$BASIS/post-entw/zahl" 2>/dev/null)"
+
+# Whisper in der Startkette, wie es nach dem Neustart dasteht.
+whisper_stand() {  # $1 Zustand
+  printf '{"schritt": "whisper", "zustand": "%s", "grund": "", "dauer_s": 4.0, "pid": %d}\n' \
+    "$1" "$$" > "$KOPIE/update/startkette/whisper.json"
+}
+
+titel "A7) Die Startkette laeuft noch: warten, bis sie fertig ist (0.6.2)"
+whisper_stand laeuft
+( sleep 5; whisper_stand ok ) &
+NACHZUEGLER=$!
+bericht warten "$DATEN"
+wait "$NACHZUEGLER" 2>/dev/null
+GEW="$(text warten 1 | sed -nE 's/^Gewartet: *([0-9]+) s auf die Startkette$/\1/p')"
+pruefe "Rueckgabe 0, eine Zeile, geschickt" "0 ok    Systembericht geschickt" \
+  "$(cat "$BASIS/a-warten.rc") $(sed 's/^ *//' "$BASIS/a-warten.klar")"
+pruefe "gewartet, bis Whisper fertig war (4 bis 12 s)" "ja" \
+  "$([ -n "$GEW" ] && [ "$GEW" -ge 4 ] && [ "$GEW" -le 12 ] && echo ja || echo "nein (${GEW:-?})")"
+pruefe "im Bericht steht Whisper fertig, nicht mitten im Laden" "ja" \
+  "$(ja_nein grep -qE '^Spracherkennung \(Whisper\) +ok, 4.0 s$' "$BASIS/post-warten/1.text")"
+pruefe "nichts zur Startkette auffaellig" "nein" \
+  "$(ja_nein grep -q '^- Startkette' "$BASIS/post-warten/1.text")"
+
+titel "A8) Die Startkette wird nicht fertig: hoechstens so lange, dann sagen"
+whisper_stand laeuft
+bericht nicht-fertig "$DATEN" DEVARENU_BERICHT_WARTEN=4
+GEW="$(text nicht-fertig 1 | sed -nE 's/^Gewartet: *([0-9]+) s auf die Startkette$/\1/p')"
+pruefe "Rueckgabe 0, eine Zeile, geschickt" "0 ok    Systembericht geschickt" \
+  "$(cat "$BASIS/a-nicht-fertig.rc") $(sed 's/^ *//' "$BASIS/a-nicht-fertig.klar")"
+pruefe "nicht laenger als die Grenze gewartet (4 bis 6 s)" "ja" \
+  "$([ -n "$GEW" ] && [ "$GEW" -ge 4 ] && [ "$GEW" -le 6 ] && echo ja || echo "nein (${GEW:-?})")"
+pruefe "auffaellig: noch nicht fertig, mit der Zeit" "ja" \
+  "$(ja_nein grep -q "^- Startkette nach $GEW s Warten noch nicht fertig$" "$BASIS/post-nicht-fertig/1.text")"
+pruefe "  und welcher Schritt" "ja" \
+  "$(ja_nein grep -qE '^- Startkette: Spracherkennung \(Whisper\) laeuft' "$BASIS/post-nicht-fertig/1.text")"
+
+titel "A9) Schlechtester Fall: 60 s gewartet, meldung.sh ueberhoert SIGTERM"
+# Die Rechnung hinter den 160 s in aktualisierung.sh: 60 s Warten, dann
+# senden() bis FRIST (85 s nach dem Warten), dann 5 s bis SIGKILL.
+cp "$KOPIE/meldung.sh" "$BASIS/meldung-a9-echt.sh"
+printf '%s\n' '#!/usr/bin/env bash' \
+  "# Attrappe (systembericht_test.sh A9): taub beim Systembericht" \
+  "trap '' TERM; sleep 603; exit 0" > "$KOPIE/meldung.sh"
+bericht schlimm "$DATEN"
+cp "$BASIS/meldung-a9-echt.sh" "$KOPIE/meldung.sh"
+whisper_stand ok
+D9="$(cat "$BASIS/a-schlimm.dauer")"
+pruefe "Rueckgabe 0" 0 "$(cat "$BASIS/a-schlimm.rc")"
+pruefe "die Zeile" "!     Systembericht nicht geschickt: meldung.sh kam nicht in der Zeitgrenze durch" \
+  "$(sed 's/^ *//' "$BASIS/a-schlimm.klar")"
+pruefe "fertig binnen 155 s, unter den 160 von aktualisierung.sh" "ja" \
+  "$([ "$D9" -ge 140 ] && [ "$D9" -le 155 ] && echo ja || echo "nein ($D9 s)")"
+pruefe "kein sleep 603 bleibt zurueck (timeout -k 5)" "nein" \
+  "$(ja_nein pgrep -f 'sleep 603' -u "$UID")"
+pkill -KILL -f 'sleep 603' -u "$UID" 2>/dev/null || true
 
 # ======================================== B) das ganze Update von v0.6.0
 titel "B0) Vorbedingungen"
@@ -422,7 +492,8 @@ printf '%s\n' \
 # Ein haengender ENKEL: meldung.sh haengt beim Systembericht, alles andere
 # geht an die echte. "haengt" laesst sich vom inneren timeout in
 # systembericht.sh beenden, "taub" ueberhoert SIGTERM -- dann wartet das
-# innere timeout ewig, und erst die 90 s in aktualisierung.sh helfen.
+# innere timeout ewig, und erst die 90 s in aktualisierung.sh halfen. Seit
+# 0.6.2 beendet ihn timeout -k 5 in systembericht.sh selbst.
 # (sleep 601 und 602: so findet der Test sie wieder.)
 for art in haengt:601 taub:602; do
   printf '%s\n' \
@@ -489,6 +560,7 @@ durchlauf() {
       DEVARENU_LLAMA_OHNE_ROOT=1 \
       DEVARENU_LLAMA_OPT="$BASIS/opt-$fall" \
       DEVARENU_LLAMA_URL="$NIRGENDS" \
+      DEVARENU_BERICHT_WARTEN=2 \
       "$@" bash ./aktualisieren.sh 2>&1 ) > "$BASIS/lauf-$fall.txt" </dev/null
   echo "$?" > "$BASIS/rc-$fall"
   echo $((SECONDS - beginn)) > "$BASIS/dauer-$fall"
@@ -554,14 +626,16 @@ pruefe "nichts Gefaelschtes, nichts von stderr" "nein" \
   "$(ja_nein grep -qaE 'GEFAELSCHT|Fehler auf stderr|NICHT_GESETZT' "$BASIS/roh-bricht.klar")"
 pruefe "sonst alles wie ohne Bericht" "ja" "$(gleich_wie_fehlt bricht)"
 
-titel "B4) systembericht.sh haengt (90 s)"
+titel "B4) systembericht.sh haengt (160 s)"
 durchlauf haengt "$BASIS/systembericht-haengt.sh"
 pruefe "Rueckgabe 0" 0 "$(cat "$BASIS/rc-haengt")"
 pruefe "die letzte Zeile ist die Uebersetzungslage" "Übersetzung: bereit über Ollama" "$(letzte haengt)"
 pruefe "sonst alles wie ohne Bericht" "ja" "$(gleich_wie_fehlt haengt)"
-pruefe "nach 90 s abgebrochen, nicht nach 600" "ja" \
+# 160 s seit 0.6.2 (vorher 90): der Bericht wartet zuerst auf die
+# Startkette.
+pruefe "nach 160 s abgebrochen, nicht nach 600" "ja" \
   "$(d="$(cat "$BASIS/dauer-haengt")"; f="$(cat "$BASIS/dauer-fehlt")"
-     [ $((d - f)) -ge 85 ] && [ $((d - f)) -lt 200 ] && echo ja || echo "nein ($f s / $d s)")"
+     [ $((d - f)) -ge 155 ] && [ $((d - f)) -lt 270 ] && echo ja || echo "nein ($f s / $d s)")"
 pruefe "kein sleep 600 bleibt zurueck" "nein" \
   "$(ja_nein pgrep -f 'sleep 600' -u "$UID")"
 
@@ -576,7 +650,9 @@ pruefe "sonst alles wie ohne Bericht" "ja" "$(gleich_wie_fehlt scheitert)"
 pruefe "der Bericht liegt vorgemerkt" "ja" \
   "$(ja_nein grep -q 'Systembericht' "$BASIS/rechner-scheitert/meldung-offen.txt")"
 
-# Die Dauer gegen "fehlt": hoechstens 95 s mehr.
+# Die Dauer gegen "fehlt": hoechstens 95 s mehr. Im Durchlauf wartet
+# der Bericht nur 2 s auf die Startkette (DEVARENU_BERICHT_WARTEN); die
+# vollen 60 s rechnet A9 nach.
 binnen_95() {  # $1 Fall
   local d f
   d="$(cat "$BASIS/dauer-$1")"; f="$(cat "$BASIS/dauer-fehlt")"
@@ -605,11 +681,15 @@ pruefe "die letzte Zeile ist die Uebersetzungslage" "Übersetzung: bereit über 
 pruefe "  und die einzige mit 'Übersetzung: '" 1 "$(zahl_uebersetzung taub)"
 pruefe "MELDUNG-Zeilen wie ohne Bericht" "$(meldungen fehlt)" "$(meldungen taub)"
 pruefe "sonst alles wie ohne Bericht" "ja" "$(gleich_wie_fehlt taub)"
-# Was zurueckbleibt, endet hier; auf dem Rechner endet es mit dem Dienst
-# des Fensters (systemd), von Hand nach 600 s. $UID, nicht "id -u": die
-# Attrappe id sagt 0.
-printf '         bleibt zurueck: %s\n' \
-  "$(pgrep -f 'sleep 602' -u "$UID" >/dev/null && echo 'sleep 602 (wird beendet)' || echo nichts)"
+# Seit 0.6.2 timeout -k 5 in senden(): SIGKILL nach 5 s, und der
+# Bericht sagt selbst, was war -- vorher half erst die Zeitgrenze von
+# aktualisierung.sh, und es kam keine Zeile.
+pruefe "auf dem Bildschirm: nicht geschickt (timeout -k)" \
+  "!     Systembericht nicht geschickt: meldung.sh kam nicht in der Zeitgrenze durch" \
+  "$(grep -a 'Systembericht' "$BASIS/roh-taub.klar" | sed 's/^ *//')"
+# $UID, nicht "id -u": die Attrappe id sagt 0.
+pruefe "kein sleep 602 bleibt zurueck" "nein" \
+  "$(ja_nein pgrep -f 'sleep 602' -u "$UID")"
 pkill -KILL -f 'sleep 602' -u "$UID" 2>/dev/null || true
 
 if [ "$FEHLER" != 0 ]; then

@@ -2,7 +2,7 @@
 # Ein Systembericht nach dem Update, einmal, ueber meldung.sh. (0.6.1)
 #
 #   aktualisierung.sh ruft es ganz am Ende auf, nach Neustart und
-#   Gesundheitscheck, mit einer Zeitgrenze von 90 s.
+#   Gesundheitscheck, mit einer Zeitgrenze von 160 s (bis 0.6.1: 90).
 #   sudo bash systembericht.sh --zeigen    nur zeigen, nichts senden
 #
 # WOZU
@@ -45,6 +45,16 @@
 # Weder auf dem Stick-Weg (refs/stick/*) noch sonst. Ueber das Netz hat
 # der Rechner das Update eben geholt; vom Stick steht oft kein Netz,
 # und dann merkt meldung.sh die Meldung vor wie jede andere.
+#
+# ABER AUF DIE STARTKETTE (0.6.2)
+#
+# Nach dem Sprung von 0.5.x stand im Bericht Whisper mitten im Laden:
+# der Dienst war eben neu gestartet. Darum wird zuerst gewartet, bis
+# kein Schritt von startkette.py --stand mehr "laeuft", "neustart" oder
+# "wartet" -- hoechstens KETTE_WARTEN Sekunden. Danach erst gelten
+# SAMMELN_BIS und FRIST, gerechnet ab dem Ende des Wartens. Im
+# schlechtesten Fall 60 + 85 s, dazu 5 s fuer timeout -k: unter den
+# 160 s von aktualisierung.sh.
 
 set -u
 ORDNER="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -56,8 +66,14 @@ VERSION="${DEV_VERSION:-$(tr -d '[:space:]' < "$ORDNER/VERSION" 2>/dev/null)}"
 HIER="${DEV_HIER:-unbekannt}"
 TAGE=14
 GRENZE=4000         # Bytes je Meldung
-SAMMELN_BIS=40      # Sekunden: bis hier wird gesammelt ...
-FRIST=85            # ... bis hier gesendet; aktualisierung.sh bricht bei 90 ab
+# Hoechstens so lange auf die Startkette warten. DEVARENU_BERICHT_WARTEN
+# nur fuer den Pruefstand.
+KETTE_WARTEN="${DEVARENU_BERICHT_WARTEN:-60}"
+case "$KETTE_WARTEN" in ''|*[!0-9]*) KETTE_WARTEN=60 ;; esac
+SAMMELN_BIS=40      # Sekunden nach dem Warten: bis hier wird gesammelt ...
+FRIST=85            # ... bis hier gesendet. Beide werden unten um die
+                    # Wartezeit verschoben; aktualisierung.sh bricht bei
+                    # 160 ab.
 ZEILE_MAX=160
 PY="$ORDNER/.venv/bin/python"
 [ -x "$PY" ] || PY=python3
@@ -139,6 +155,35 @@ unit_zeilen() {  # $1 Unit, $2 Muster -> Kopfzeilen und passende Zeilen
   begrenzt systemctl cat "$1" | grep -aE '^# /|^[^#]' | grep -aE "^# /|$2"
 }
 
+# ------------------------------------------------- Auf die Startkette
+
+kette_unfertig() {  # $1 Zeilen von --stand -> 0, wenn ein Schritt noch nicht fertig ist
+  # Der Zustand steht ab Spalte 30 (startkette.als_zeilen: Name auf 28).
+  printf '%s\n' "$1" | cut -c30- | sed -E 's/[ ,].*//' \
+    | grep -qxE 'laeuft|neustart|wartet'
+}
+
+KETTE_FERTIG=ja
+while :; do
+  rest=$((KETTE_WARTEN - SECONDS))
+  [ "$rest" -gt 10 ] && rest=10
+  if [ "$rest" -lt 1 ]; then
+    KETTE_FERTIG=nein
+    break
+  fi
+  STAND="$(timeout "$rest" "$PY" "$ORDNER/startkette.py" --stand \
+           2>/dev/null </dev/null)"
+  kette_unfertig "$STAND" || break
+  if [ $((SECONDS + 2)) -gt "$KETTE_WARTEN" ]; then
+    KETTE_FERTIG=nein
+    break
+  fi
+  sleep 2
+done
+GEWARTET=$SECONDS
+SAMMELN_BIS=$((GEWARTET + SAMMELN_BIS))
+FRIST=$((GEWARTET + FRIST))
+
 # ------------------------------------------------------------ Sammeln
 
 KETTE="$(begrenzt "$PY" "$ORDNER/startkette.py" --stand | saeubern)"
@@ -215,11 +260,19 @@ while IFS= read -r z; do
   esac
 done <<< "$KETTE"
 case "$BEREIT" in ja) ;; *) dazu "Bereit: $BEREIT" ;; esac
+[ "$KETTE_FERTIG" = ja ] \
+  || dazu "Startkette nach $GEWARTET s Warten noch nicht fertig"
 
 N="$(zaehlen "$KERN_OOM" 'out of memory|oom|killed process')"
 [ "$N" -gt 0 ] && dazu "Kernel-Journal: $N Zeile(n) zu oom in $TAGE Tagen"
-N="$(zaehlen "$DIENST_OOM" 'oom|out of memory|killed|code=killed|signal=kill')"
-[ "$N" -gt 0 ] && dazu "Dienste: $N Zeile(n) zu oom oder kill in $TAGE Tagen"
+# Gezaehlt werden nur echte Ereignisse (0.6.2): oom-kill (auch
+# SERVICE_RESULT und "Failed with result 'oom-kill'"), "OOM killer"
+# (systemd: "killed by the OOM killer"), Out of memory, Killed process.
+# Bis 0.6.1 zaehlte jedes normale Beenden ("code=killed, status=15/TERM")
+# und jede Zeile "memory peak" mit -- in Rostock 2072. Die Auflistung
+# weiter unten bleibt breiter.
+N="$(zaehlen "$DIENST_OOM" 'oom-kill|oom killer|out of memory|killed process')"
+[ "$N" -gt 0 ] && dazu "Dienste: $N Zeile(n) zu oom-Ereignissen in $TAGE Tagen"
 case "$SWAP_GESAMT" in
   0|0B) dazu "kein Swap" ;;
 esac
@@ -245,6 +298,7 @@ JOURNAL_AB="ab $AELTESTER ($BOOTS_ZAHL Start(s) im Journal)"
 KURZ="Systembericht nach dem Update ($HIER -> $VERSION, $WEG)
 Bereit:      $BEREIT
 Startdauer:  $STARTDAUER
+Gewartet:    $GEWARTET s auf die Startkette
 Speicher:    $SPEICHER, Swap ${SWAP_GESAMT:-keiner}
 systemd-oomd: ${OOMD:-unbekannt}
 Journal:     $JOURNAL_AB
@@ -332,15 +386,21 @@ senden() {  # $1 Betreff, $2 Text, $3 hoechstens so viele Sekunden
   local frist=$((FRIST - SECONDS))
   [ "$frist" -gt "$3" ] && frist="$3"
   [ "$frist" -lt 5 ] && return 124
-  timeout "$frist" bash "$ORDNER/meldung.sh" "$1" "$2" \
-    >/dev/null 2>&1 </dev/null
+  # -k 5 (0.6.2): wer SIGTERM ueberhoert, bekommt nach 5 s SIGKILL --
+  # sonst wartete dieses timeout ewig, und erst die Zeitgrenze von
+  # aktualisierung.sh half. Rueckgabe dann 137. Das SIGKILL geht an die
+  # ganze Gruppe, timeout eingeschlossen, und bash meldet das mit einer
+  # Zeile "Killed" -- die Klammer mit 2>/dev/null schluckt sie, damit es
+  # bei genau einer Zeile auf dem Bildschirm bleibt.
+  { timeout -k 5 "$frist" bash "$ORDNER/meldung.sh" "$1" "$2" \
+      >/dev/null 2>&1 </dev/null; } 2>/dev/null
 }
 
 grund() {
   case "$1" in
     1)   echo "ging nicht hinaus, liegt vorgemerkt" ;;
     3)   echo "Entwicklungsrechner, hier wird nichts gesendet" ;;
-    124) echo "meldung.sh kam nicht in der Zeitgrenze durch" ;;
+    124|137) echo "meldung.sh kam nicht in der Zeitgrenze durch" ;;
     *)   echo "meldung.sh endete mit Rueckgabe $1" ;;
   esac
 }
