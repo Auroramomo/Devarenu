@@ -1836,6 +1836,18 @@ class Werk:
 SATZENDE = re.compile(r"[.!?…]\s*[\"»)]?\s*$")
 
 
+def wortlaut(text):
+    """Die Woerter eines Textes, klein geschrieben, ohne Satzzeichen, mit
+    einfachem Leerraum dazwischen. Fuer gleicher_wortlaut()."""
+    return " ".join(re.sub(r"[^\w\s]+", " ", (text or "").casefold()).split())
+
+
+def gleicher_wortlaut(a, b):
+    """Steht in a und b derselbe Text, wenn Gross- und Kleinschreibung,
+    Satzzeichen und Leerraum nicht zaehlen? (0.6.2)"""
+    return wortlaut(a) == wortlaut(b)
+
+
 class Satzsammler:
     """Fasst Sprechabschnitte zu ganzen Saetzen zusammen.
 
@@ -2296,6 +2308,38 @@ class Lauf:
                                    t0, whisper_ende, stt, audio_ende,
                                    schlange_ein, sprechende)
 
+    def kontext_waehlen(self, vorlauf, text):
+        """Der Kontext, der mit diesem Abschnitt zum Modell geht, oder None.
+
+        Der zuletzt uebersetzte Satz geht als Kontext mit. Er loest
+        Bezuege auf, an denen ein isolierter Satz scheitert: Pronomen,
+        Geschlecht, Zeitform. Fuer flektierende Sprachen wie Russisch
+        ist das der Unterschied zwischen passender und geratener
+        Endung. Im Betrieb "kontext" zaehlt der angefangene Satz
+        (vorlauf) mehr als der letzte fertige: er sagt, woran das
+        Bruchstueck grammatisch anschliesst.
+
+        GLEICHT DER KONTEXT DEM ABSCHNITT (0.6.2), geht keiner mit --
+        verglichen ohne Gross- und Kleinschreibung, Satzzeichen und
+        Leerraum (gleicher_wortlaut). Gemessen am 05.12.2026 mit
+        gemma4 12b, 80 Laeufe in vier Sprachen: mit dem Abschnitt selbst
+        als Kontext uebersetzte das Modell in 17 Faellen gar nicht,
+        sondern fragte nach dem Text -- englisch, und fuer Russisch
+        sogar auf Deutsch. Ohne Kontext geschah das in keinem Lauf. Die
+        Kontext-Anweisung sagt "Uebersetze diesen Teil NICHT"; steht
+        der ganze Abschnitt darin, bleibt nichts zu uebersetzen."""
+        if self.betrieb == "kontext":
+            kontext = vorlauf or self.werk.letzter_satz
+        elif self.betrieb == "satz":
+            kontext = self.werk.letzter_satz
+        else:
+            kontext = None
+        if kontext and gleicher_wortlaut(kontext, text):
+            print("        Kontext gleich dem Abschnitt -- ohne Kontext "
+                  "uebersetzt")
+            return None
+        return kontext
+
     async def _ausliefern(self, eis, text, audio, audiodauer, vorlauf,
                           t0, whisper_ende, stt, audio_ende, schlange_ein,
                           sprechende=None):
@@ -2309,19 +2353,8 @@ class Lauf:
 
         # Deutsch braucht keine Uebersetzung, nur Vertonung. Es laeuft
         # trotzdem im selben Rutsch, damit die Reihenfolge stimmt.
-        # Der zuletzt uebersetzte Satz geht als Kontext mit. Er loest
-        # Bezuege auf, an denen ein isolierter Satz scheitert: Pronomen,
-        # Geschlecht, Zeitform. Fuer flektierende Sprachen wie Russisch
-        # ist das der Unterschied zwischen passender und geratener
-        # Endung.
-        if self.betrieb == "kontext":
-            # Der angefangene Satz zaehlt mehr als der letzte fertige:
-            # er sagt, woran das Bruchstueck grammatisch anschliesst.
-            kontext = vorlauf or self.werk.letzter_satz
-        elif self.betrieb == "satz":
-            kontext = self.werk.letzter_satz
-        else:
-            kontext = None
+        # Welcher Kontext mitgeht: kontext_waehlen().
+        kontext = self.kontext_waehlen(vorlauf, text)
         # Bis wann eine falsch angekommene Bibelstelle noch einmal neu
         # uebersetzt werden darf: gerechnet ab dem Augenblick, in dem
         # der Abschnitt aus dem Mikrofon kam. Siehe
