@@ -18,6 +18,8 @@ server.Werk.fehlende_saetze_nachholen):
     ins Repo gehoeren -- lief ausserhalb davon mit demselben Modul.
   * Schlaegt sie an: EINMAL neu, ohne Kontext. Hoechstens ein zweiter
     Aufruf je Abschnitt und Sprache, gemeinsam mit allen Wachen.
+  * Der zweite Aufruf der Zusatztext-Wache laeuft ebenfalls ohne
+    Kontext, mit ihrem Hinweis (T8 bis T10, Abschnitt 3).
   * Jede Zeile der Entscheidungstabelle in vollstaendigkeit.py ist
     hier ein Fall (T1 bis T19).
   * Im Journal und im Fund nur Zahlen, keine Warnstufe.
@@ -219,9 +221,9 @@ for a, s, t, n, f in P["eigene_laeufe"]:
 #
 # Fuenf davon sind lange deutsche Rueckfragen statt einer Uebersetzung:
 # an ihnen schlaegt ZUERST die Zusatztext-Wache an (Laenge). Sie hat
-# Vorrang und den zweiten Aufruf -- mit Kontext und Hinweis; die
-# Vollstaendigkeit zaehlt danach nur nach und schreibt "behoben" mit
-# dem Aufruf "zusatz".
+# Vorrang und den zweiten Aufruf -- seit 0.6.2 ohne Kontext, mit ihrem
+# Hinweis; die Vollstaendigkeit zaehlt danach nur nach und schreibt
+# "behoben" mit dem Aufruf "zusatz".
 import zusatztext  # noqa: E402
 
 ohne_kontext = durch_zusatz = blieb_eine = 0
@@ -239,15 +241,16 @@ for a, s, t, n, f in P["eigene_laeufe"]:
     elif zusatztext.grund(a, t):
         durch_zusatz += (zwei_mit_vollstaendiger
                          and e.fund["aufruf"] == "zusatz"
-                         and KOPF in e.prompts[1])
+                         and KOPF not in e.prompts[1]
+                         and "Schreibe den Bibeltext NICHT" in e.prompts[1])
     else:
         ohne_kontext += (zwei_mit_vollstaendiger
                          and e.fund["aufruf"] == "vollstaendigkeit"
                          and KOPF not in e.prompts[1])
 pruefe("13 erkannte: neu ohne Kontext, die vollstaendige geht hinaus",
        13, ohne_kontext)
-pruefe("5 lange Rueckfragen: die Zusatztext-Wache zuerst, dann vollstaendig",
-       5, durch_zusatz)
+pruefe("5 lange Rueckfragen: die Zusatztext-Wache zuerst, ohne Kontext, "
+       "dann vollstaendig", 5, durch_zusatz)
 pruefe("die nicht erkannte: ein Aufruf, wie sie ist", 1, blieb_eine)
 
 titel("4) Die Fehlalarm-Proben, durch den Nachbau: nie ein Fund")
@@ -325,14 +328,22 @@ pruefe("Journal", True, "haengt schon hinterher" in e.journal
        and journal_sauber(e))
 
 titel("T8) Zusatztext in E, Z sauber und vollstaendig: Z, kein Fund")
-e = uebersetzen(DE, "en", LANG_VOLL, VOLL, "DARF NICHT GEFRAGT WERDEN")
+e = uebersetzen(DE, "en", LANG_VOLL, VOLL, "DARF NICHT GEFRAGT WERDEN",
+                kontext=C3)
 pruefe("Z, zwei Aufrufe, kein Fund", (VOLL, 2, None),
        (e.text, len(e.prompts), e.fund))
 pruefe("die Zusatztext-Wache hat behoben", "behoben",
        e.befund["zusatz"]["ausgang"])
+pruefe("ihr zweiter Aufruf: ohne Kontext, mit ihrem Hinweis (0.6.2)",
+       (True, False, True),
+       (KOPF in e.prompts[0], KOPF in e.prompts[1],
+        "Schreibe den Bibeltext NICHT" in e.prompts[1]))
+pruefe("   sonst derselbe Auftrag", e.prompts[0].split("\n\nDavor")[0],
+       e.prompts[1].split("\n\nWortwahl")[0].split("\n- WICHTIG")[0])
 
 titel("T9) Zusatztext in E, Z sauber aber unvollstaendig: Z, kein dritter")
-e = uebersetzen(DE, "en", LANG_VOLL, KURZ, "DARF NICHT GEFRAGT WERDEN")
+e = uebersetzen(DE, "en", LANG_VOLL, KURZ, "DARF NICHT GEFRAGT WERDEN",
+                kontext=C3)
 pruefe("Z geht hinaus -- erfundener Text gewinnt nie", KURZ, e.text)
 pruefe("zwei Aufrufe, kein dritter", (2, 1), (len(e.prompts), len(e.rest)))
 pruefe("nicht_neu_schon_einmal, Aufruf der Zusatztext-Wache",
@@ -340,7 +351,10 @@ pruefe("nicht_neu_schon_einmal, Aufruf der Zusatztext-Wache",
        (e.ausgang, e.fund["aufruf"], e.fund["saetze_gesendet"]))
 
 titel("T10) Zusatztext in E und Z: die kuerzere, wie bisher")
-e = uebersetzen(DE, "en", LANG_VOLL, LANG_KURZ, "DARF NICHT GEFRAGT WERDEN")
+e = uebersetzen(DE, "en", LANG_VOLL, LANG_KURZ, "DARF NICHT GEFRAGT WERDEN",
+                kontext=C3)
+pruefe("auch hier der zweite Aufruf ohne Kontext", False,
+       KOPF in e.prompts[1])
 pruefe("die kuerzere geht hinaus, auch wenn sie unvollstaendig ist",
        LANG_KURZ, e.text)
 pruefe("Zusatztext: blieb_zweite", "blieb_zweite",

@@ -64,7 +64,10 @@ Aufruf verbraucht hat, verbraucht ihn fuer alle danach:
 
   1. Zusatztext (zusatztext.py) -- hat VORRANG. Eine Fassung mit
      erfundenem Text gewinnt nie, auch nicht, weil sie vollstaendiger
-     ist.
+     ist. Ihr zweiter Versuch laeuft wie der hier OHNE KONTEXT, mit
+     ihrem Hinweis: eine Rueckfrage, die der Kontext ausgeloest hat,
+     kommt so nicht zweimal hintereinander (gemessen 07.12.2026: mit
+     Kontext ging sie in 2 von 20 Laeufen hinaus).
   2. Bekannte Fehlformen (config.FEHLFORMEN)
   3. Bibelstellen (stellenpruefung.py)
   4. Vollstaendigkeit (hier)
@@ -86,9 +89,9 @@ pruefstand/vollstaendigkeit_test.py als eigener Fall.
   T5    wie T2, Z voll, aber Stelle fehlt    ohne Kontext E       blieb
   T6    wie T2, der zweite Aufruf scheitert  ohne Kontext E       blieb
   T7    E unvoll, Rueckstand                 keiner       E       nicht_neu_rueckstand
-  T8    Zusatztext in E, Z sauber und voll   Zusatztext   Z       (kein Fund)
-  T9    Zusatztext in E, Z sauber, unvoll    Zusatztext   Z       nicht_neu_schon_einmal
-  T10   Zusatztext in E und Z                Zusatztext   kuerzere wie bisher;
+  T8    Zusatztext in E, Z sauber und voll   Zusatztext*  Z       (kein Fund)
+  T9    Zusatztext in E, Z sauber, unvoll    Zusatztext*  Z       nicht_neu_schon_einmal
+  T10   Zusatztext in E und Z                Zusatztext*  kuerzere wie bisher;
                                                                   unvoll: nicht_neu_schon_einmal
   T11   Fehlform in E, Z voll                Fehlform     Z       (kein Fund)
   T12   Fehlform in E, Z unvoll, E voll      Fehlform     E       zweite_verworfen
@@ -101,6 +104,9 @@ pruefstand/vollstaendigkeit_test.py als eigener Fall.
   T17   E unvoll, Fehlform, Z voll           Fehlform     Z       behoben
   T18   Wache aus (VOLLSTAENDIGKEIT_WACHE)   wie bis 0.6.1        (kein Fund)
   T19   Sprache nicht in der Liste (Twi)     wie bis 0.6.1        (kein Fund)
+
+  * Zusatztext: ohne Kontext, mit dem Hinweis der Zusatztext-Wache.
+    Fehlform und Stelle fragen weiter mit Kontext und ihrem Hinweis.
 
 Kein dritter Aufruf, in keinem Fall: ist der zweite verbraucht und die
 gewaehlte Fassung unvollstaendig, wird nur mitgeschrieben (T9, T10,

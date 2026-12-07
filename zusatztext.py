@@ -58,6 +58,14 @@ sie. Besteht sie nicht, geht die KUERZERE der beiden hinaus -- weniger
 Erfundenes ist besser als mehr --, und es steht als Warnung im Journal:
 nur Zahlen, kein Wort aus der Predigt.
 
+Der zweite Versuch laeuft OHNE KONTEXT (seit 0.6.2), sonst mit
+demselben Auftrag. Gemessen am 07.12.2026: stand der Abschnitt selbst
+im Kontext, antwortete das Modell mit einer langen Rueckfrage nach dem
+Text statt einer Uebersetzung. Mit demselben Kontext kam im zweiten
+Versuch wieder eine, und in 2 von 20 Laeufen (ru) ging sie hinaus.
+Ohne Kontext gab es in diesen Messungen keine Rueckfrage. Zusammenspiel
+mit den anderen Wachen: vollstaendigkeit.py.
+
 Gemessen ist nur Deutsch als Ausgangssprache. Die Grenze gilt trotzdem
 fuer jede: von 0,87 bis 2,0 ist Platz fuer jede Sprache, die hier
 gesprochen wird.

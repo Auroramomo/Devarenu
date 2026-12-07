@@ -16,6 +16,8 @@ server.Werk.zusatztext_abweisen):
     Fehlform oder einer Bibelstelle entstanden ist, darf keinen Text
     enthalten, den die erste nicht hatte.
   * Hoechstens ein zweiter Aufruf je Abschnitt und Sprache.
+  * Der zweite Versuch laeuft ohne Kontext (0.6.2): eine Rueckfrage,
+    die der Kontext ausgeloest hat, kommt nicht zweimal (Abschnitt 10).
   * Im Journal und im Testprotokoll stehen nur Zahlen.
   * Abschaltbar.
 
@@ -228,7 +230,93 @@ try:
 finally:
     config.ZUSATZTEXT_WACHE = vorher
 
-titel("10) Das Testprotokoll schreibt den Fund mit, nur Zahlen")
+titel("10) Kontext fast gleich dem Abschnitt: Rueckfrage, dann ohne "
+      "Kontext (0.6.2)")
+# Gemessen am 07.12.2026 mit gemma4 12b: steht der Abschnitt im Kontext,
+# fragt das Modell nach dem Text, statt zu uebersetzen -- ru lang und
+# auf Deutsch, en kurz. Mit demselben Kontext fragte es im zweiten
+# Versuch wieder (2 von 20 gingen hinaus). kontext_waehlen nimmt den
+# Kontext nur bei GLEICHEM Wortlaut weg; ein Wort mehr kommt durch.
+# Der Nachbau hier fragt zurueck, solange er einen Kontext sieht, und
+# uebersetzt ohne.
+KOPF = "Davor wurde bereits gesprochen und uebersetzt"
+ABSCHNITT = "Ich hab euch lieb! Ihr seid toll! Amen"
+FAST = "Ich hab euch lieb! Ihr seid so toll! Amen"      # ein Wort mehr
+RUECKFRAGE_LANG = ("Da du mir keinen neuen Textabschnitt zum Übersetzen "
+                   "gegeben hast, kann ich die Übersetzung nicht ausführen. "
+                   "Bitte sende mir den deutschen Text, den ich übersetzen "
+                   "soll.")
+RUECKFRAGE_KURZ = "Please provide the German text you would like me to translate."
+UEBERSETZT = {"ru": "Я люблю вас! Вы замечательные! Аминь",
+              "en": "I love you! You are wonderful! Amen"}
+
+
+class FragtMitKontext:
+    """Antwortet mit Kontext im Auftrag mit einer Rueckfrage, sonst mit
+    der Uebersetzung."""
+
+    def __init__(self, rueckfrage, uebersetzung):
+        self.rueckfrage, self.uebersetzung = rueckfrage, uebersetzung
+        self.prompts = []
+        self.antworten = []
+
+    def post(self, url, json=None, timeout=None, headers=None):
+        p = json["messages"][0]["content"]
+        self.prompts.append(p)
+        inhalt = self.rueckfrage if KOPF in p else self.uebersetzung
+
+        class Antwort:
+            def raise_for_status(self):
+                pass
+
+            def json(self):
+                return {"message": {"content": inhalt}}
+        return Antwort()
+
+
+L = server.Lauf.__new__(server.Lauf)
+L.betrieb = "kontext"
+L.werk = werk_bauen()
+L.werk.letzter_satz = FAST
+with contextlib.redirect_stdout(io.StringIO()):
+    kontext = L.kontext_waehlen(None, ABSCHNITT)
+pruefe("kontext_waehlen laesst den fast gleichen Kontext durch", FAST, kontext)
+pruefe("die lange Rueckfrage liegt ueber der Grenze", "laenge",
+       zt.grund(ABSCHNITT, RUECKFRAGE_LANG))
+
+w = werk_bauen()
+w.requests = FragtMitKontext(RUECKFRAGE_LANG, UEBERSETZT["ru"])
+journal = io.StringIO()
+with contextlib.redirect_stdout(journal):
+    t, befund = w.uebersetzen_mit_befund(ABSCHNITT, "ru", kontext)
+pr = w.requests.prompts
+pruefe("ru: die Uebersetzung geht hinaus, keine Rueckfrage",
+       UEBERSETZT["ru"], t)
+pruefe("zwei Aufrufe: der erste mit, der zweite ohne Kontext",
+       (2, True, False), (len(pr), KOPF in pr[0], KOPF in pr[1]))
+pruefe("der zweite mit dem Hinweis der Zusatztext-Wache", True,
+       "Schreibe den Bibeltext NICHT dazu" in pr[1])
+pruefe("der Kontext steht im zweiten nirgends", False, FAST in pr[1])
+pruefe("Zusatztext: behoben; Vollstaendigkeit: behoben ueber ihren Aufruf",
+       ({"zusatz": "behoben", "vollstaendigkeit": "behoben"}, "zusatz"),
+       (befund["wachen"], befund["vollstaendig"]["aufruf"]))
+pruefe("im Journal keine Warnstufe, kein Wort", (False, False),
+       ("<4>" in journal.getvalue() or "WARNUNG" in journal.getvalue(),
+        "lieb" in journal.getvalue() or "люблю" in journal.getvalue()))
+
+# Die kurze Rueckfrage bleibt unter der Grenze: dann hat die
+# Vollstaendigkeits-Wache den zweiten Aufruf, ebenfalls ohne Kontext.
+w = werk_bauen()
+w.requests = FragtMitKontext(RUECKFRAGE_KURZ, UEBERSETZT["en"])
+with contextlib.redirect_stdout(io.StringIO()):
+    t, befund = w.uebersetzen_mit_befund(ABSCHNITT, "en", kontext)
+pr = w.requests.prompts
+pruefe("en, kurze Rueckfrage: die Uebersetzung geht hinaus, zwei Aufrufe",
+       (UEBERSETZT["en"], 2, False), (t, len(pr), KOPF in pr[1]))
+pruefe("   ueber die Vollstaendigkeits-Wache",
+       {"vollstaendigkeit": "behoben"}, befund["wachen"])
+
+titel("11) Das Testprotokoll schreibt den Fund mit, nur Zahlen")
 ordner = wegwerfordner("devarenu-zusatz-")
 w = werk_bauen(LANG, GUT)
 with contextlib.redirect_stdout(io.StringIO()):

@@ -1360,7 +1360,8 @@ class Werk:
                             "Sie sagen nichts ueber Satzbau oder Betonung.\n"
                             + gtext)
         # Derselbe Auftrag ohne den Kontext: fuer den zweiten Versuch der
-        # Vollstaendigkeits-Wache (0.6.2, vollstaendigkeit.py).
+        # Vollstaendigkeits-Wache und der Zusatztext-Wache (0.6.2,
+        # vollstaendigkeit.py).
         system_ohne_kontext = system + glossar_teil
         system = system + kontext_teil + glossar_teil
         t = self._modell_fragen(system, text)
@@ -1378,7 +1379,14 @@ class Werk:
         # kann. Der Abschnitt gilt danach als "schon einmal neu
         # uebersetzt": hoechstens ein zweiter Aufruf je Abschnitt und
         # Sprache.
-        t, zusatz = self.zusatztext_abweisen(text, sprache, system, t)
+        #
+        # Der zweite Versuch laeuft OHNE KONTEXT (0.6.2). Gemessen am
+        # 07.12.2026 (gemma4 12b): stand der Abschnitt selbst im Kontext,
+        # kam statt einer Uebersetzung eine lange Rueckfrage; die Wache
+        # fragte mit demselben Kontext noch einmal, und in 2 von 20
+        # Laeufen (ru) ging die zweite Rueckfrage hinaus.
+        t, zusatz = self.zusatztext_abweisen(text, sprache,
+                                             system_ohne_kontext, t)
         if zusatz:
             zweiter_aufruf = "zusatz"
         # Bekannte Fehlformen (config.FEHLFORMEN): einmal neu, mit
@@ -1491,6 +1499,10 @@ class Werk:
         Grenze und Messung in zusatztext.py. Besteht die erste nicht:
         EINMAL neu, mit Hinweis. Besteht die zweite, gilt sie. Besteht
         auch sie nicht, geht die KUERZERE hinaus.
+
+        system ist der Auftrag fuer den zweiten Versuch, ohne den
+        Hinweis -- seit 0.6.2 der Auftrag OHNE KONTEXT
+        (uebersetzen_mit_befund).
 
         Anders als die Stellenpruefung fragt das hier nicht, ob der
         Abschnitt schon hinterherhaengt: ein erfundener Vers von 400
