@@ -4,6 +4,18 @@ Was sich für Gemeinde und Pult geändert hat. Ausführlich:
 `AENDERUNGEN.md`. Hier stehen nur die letzten Fassungen — ältere
 fallen heraus, damit dies ein Blatt bleibt.
 
+**0.6.2 — 07.12.2026**
+
+- **Fehlt in einer Übersetzung ein Satz, wird der Abschnitt einmal neu
+  übersetzt.** Bisher kam etwa „Ich hab euch lieb! Ihr seid toll! Amen“
+  manchmal ohne einen der Sätze auf den Handys an.
+- **Ist der vorige Abschnitt derselbe Text wie der neue, übersetzt das
+  Modell jetzt ohne den vorigen als Kontext.**
+- Nach einem Update meldet der Rechner nur noch fehlende Teile, die er
+  für die eingeschalteten Sprachen braucht, und nennt sie beim Namen.
+- Scheitert nach einem Update die Probe des Sprachmodells, übersetzt
+  der Rechner mit der bisherigen Einrichtung weiter.
+
 **0.6.1 — 16.11.2026**
 
 - **Für die Gemeinde ändert sich nichts.** Vorlagen, Daten und Hörerseite

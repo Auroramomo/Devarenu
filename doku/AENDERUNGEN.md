@@ -6,6 +6,141 @@ können, was seither dazugekommen ist.
 
 ---
 
+## 0.6.2 — Fehlende Sätze, und ein Update, das sagt, was fehlt
+
+*07.12.2026. Anlass: im Gottesdienst kam „Ich hab euch lieb! Ihr seid
+toll! Amen“ ohne einen der Sätze an, und das Update von 0.5.5 auf 0.6.1
+meldete in Rostock wieder „Nach dem Update fehlen grosse Teile“, ohne
+Befund am Pult. Gemessen am 05. und 06.12.2026 mit gemma4 12b
+(llama-server b11962), 2400 Übersetzungen in Englisch, Russisch,
+Persisch und Ukrainisch.*
+
+**Fehlt in einer Übersetzung ein Satz, wird der Abschnitt einmal neu
+übersetzt, ohne Kontext. Ist der vorige Abschnitt derselbe Text wie der
+neue, geht er nicht als Kontext mit. Nach dem Update sagt die Meldung, welches Teil fehlt,
+und eine gescheiterte Probe des Sprachmodell-Servers lässt die
+bisherige Unit stehen.**
+
+### Kein Kontext, wenn er dem Abschnitt gleicht
+
+Ist der Kontext, abgesehen von Groß- und Kleinschreibung, Satzzeichen
+und Leerraum, derselbe Text wie der neue Abschnitt, wird ohne Kontext
+übersetzt (`Lauf.kontext_waehlen` in `server.py`). Im Journal steht
+dann „Kontext gleich dem Abschnitt -- ohne Kontext uebersetzt“.
+
+Gemessen am 05.12.2026, 80 Läufe in vier Sprachen: mit dem Abschnitt
+selbst als Kontext fragte das Modell in 17 Läufen nach dem Text, statt
+zu übersetzen — auf Russisch sogar auf Deutsch; ohne Kontext in keinem.
+Ob das Modell aus anderem Anlass nachfragt, ist damit nicht gemessen.
+
+### Die Wache gegen fehlende Sätze
+
+Neu: `vollstaendigkeit.py`. Gezählt werden Sätze: die Stücke zwischen
+`.`, `!`, `?`, `…` und dem persischen Fragezeichen, aber nur, wo
+Leerraum oder das Ende folgt und keine Ziffer davorsteht — sonst
+trennten „1. Könige“ und „2. Buch“. Hat die Übersetzung weniger Sätze
+als der Abschnitt, wird sie einmal neu angefragt, **ohne Kontext**: mit
+demselben Kontext kam in der Messung fast immer dasselbe heraus, ohne
+Kontext fehlte in 480 Läufen kein Satz.
+
+- **Gemessen:** kein Fehlalarm bei 2265 vollständigen ersten Antworten
+  der eigenen Läufe und bei 2716 aus früheren Proben; 134 von 135
+  unvollständigen erkannt. Nicht erkannt: eine persische Antwort, die
+  stattdessen auf Deutsch kam, mit allen Sätzen.
+- **Für welche Sprachen:** Englisch, Russisch, Ukrainisch, Spanisch,
+  Portugiesisch, Persisch (`config.VOLLSTAENDIGKEIT_SPRACHEN`), nur aus
+  dem Deutschen. Twi nicht.
+- **Rückstand:** dieselbe Frist wie die Stellenprüfung
+  (`config.STELLEN_NEU_BIS_S`); ist der Abschnitt älter, wird nur
+  mitgeschrieben.
+- **Abschalten:** `config.VOLLSTAENDIGKEIT_WACHE = False`.
+- **Zusammen mit den anderen Wachen:** weiter höchstens ein zweiter
+  Aufruf je Abschnitt und Sprache. Die Zusatztext-Wache hat Vorrang —
+  eine Fassung mit erfundenem Text gewinnt nie, auch nicht, weil sie
+  vollständiger ist. Jede zweite Übersetzung, gleich aus welcher Wache,
+  wird nachgezählt, bevor sie die erste ersetzt; hat sie weniger Sätze
+  und die erste nicht, bleibt die erste. Ist der zweite Aufruf
+  verbraucht, wird nur mitgeschrieben. Die Entscheidungstabelle, Fall
+  für Fall, steht im Kopf von `vollstaendigkeit.py`.
+- **Im Journal** nur Zahlen (Sätze vorher und nachher, Dauer, Ausgang),
+  kein Wort des Satzes, keine Warnstufe.
+
+Die Stellenprüfung kennt dazu einen neuen Ausgang
+`blieb_unvollstaendig`: die zweite Übersetzung hatte die Stelle, aber
+weniger Sätze als die erste.
+
+### Das Testprotokoll
+
+Je Abschnitt steht jetzt auch der `kontext`, der mitging (ungekürzt wie
+der Satz selbst), und je Zielsprache `vollstaendig` (nur Zahlen) und
+`wachen` — welche Wache eingegriffen hat, je mit Ausgang. Keine neue
+Art von Daten: der Kontext ist der vorige erkannte Satz. Einwilligung
+und Löschfrist wie bisher.
+
+### Die Unit von llama-server
+
+`devarenu-llama.service` steht jetzt in allen drei Listen
+`UNITS_GESICHERT` (`stick_update.sh`, `aktualisierung.sh`,
+`aktualisieren.sh`) und wird beim Zurückrollen zurückgeholt. Besteht
+eine neue Unit die Probe nicht und gab es vorher eine, setzt
+`llama_einrichten.py` die bisherige wieder ein und startet, was vorher
+lief — statt sie zu löschen; seit dem Umstieg ist Ollama aus, und dann
+übersetzte nichts mehr. Gab es vorher keine, bleibt es beim Verhalten
+von 0.5.3: entfernen, Ollama bleibt.
+
+Beim Einspielen von 0.6.2 läuft noch der Kern der alten Fassung: die
+Listen in `stick_update.sh` und `aktualisieren.sh` wirken erst ab dem
+Update **nach** 0.6.2, die in `aktualisierung.sh` nur, wenn der
+Aufrufer keine Sicherung mitbrachte. Das Wiedereinsetzen wirkt schon
+beim Sprung auf 0.6.2: `llama_einrichten.py` nimmt die Unit aus der
+Sicherung, und wo sie dort fehlt, seine eigene Abschrift von vor dem
+Umschreiben.
+
+### Der Systembericht
+
+- **Er wartet zuerst auf die Startkette**, höchstens 60 Sekunden, bis
+  kein Schritt von `startkette.py --stand` mehr läuft oder wartet. Nach
+  dem Sprung von 0.5.x stand Whisper sonst mitten im Laden im Bericht.
+  In der Kurzfassung neu: „Gewartet: N s auf die Startkette“; wird sie
+  nicht fertig, steht das unter „Auffaellig“.
+- **Gezählt werden nur echte oom-Ereignisse** (oom-kill, „OOM killer“,
+  „Out of memory“, „Killed process“), nicht mehr jedes normale Beenden
+  mit TERM und jede Zeile „memory peak“ — in Rostock waren es 2072. Die
+  Auflistung darunter bleibt breiter.
+- `timeout -k 5` beim Senden: wer SIGTERM überhört, wird nach fünf
+  Sekunden beendet.
+- Die Zeitgrenze in `aktualisierung.sh` steigt von 90 auf 160 Sekunden.
+  Weiter eine Zeile auf dem Bildschirm, ohne Einfluss auf das Ergebnis
+  des Updates.
+
+### „Nach dem Update fehlen grosse Teile“
+
+`teile.py --aus-dem-netz` zählt nur noch, was dieser Rechner für seine
+eingeschalteten Sprachen braucht — dieselbe Auswahl wie der Befund
+`stimme_fehlt` am Pult. Stimmen anderer Sprachen werden geholt, wenn es
+geht, ihr Fehlen zählt nicht. Die letzte Zeile `FEHLT|…` nennt die
+Teile, und die Meldung heißt jetzt „Nach dem Update fehlen grosse
+Teile: <Teil>“. Welcher Grund es in Rostock war, lässt sich aus dem
+Code allein nicht sagen; beim nächsten Mal steht er in der Meldung.
+
+### meldung.sh --zeigen
+
+zeigte bis 0.6.1 den Teil des ntfy-Themas nach `/devarenu-` — gerade
+den geheimen. Jetzt nur „Meldekanal gesetzt (<Server>)“.
+
+### Prüfstände
+
+Neu: `vollstaendigkeit_test.py` (mit `vollstaendigkeit_proben.json`,
+nur selbst ausgedachte Sätze und Stellenangaben), `kontext_test.py`,
+`meldung_zeigen_test.sh`.
+Erweitert: `pruefprotokoll_test.py`, `llama_einrichten_test.py` (Probe
+scheitert mit alter Unit), `online_test.sh` (zehn Units, Zurückrollen
+mit llama-Unit), `systembericht_test.sh` (Warten auf die Startkette,
+oom-Zählung, schlechtester Fall), `teile_netz_test.py` (eingeschaltete
+Sprachen, Zeile `FEHLT|`).
+
+---
+
 ## 0.6.1 — Ordnung im Projektordner, und der Gesundheitscheck sieht mehr
 
 *16.11.2026. Aufräumen vor dem Testmonat, in kleinen Schritten, jeder
