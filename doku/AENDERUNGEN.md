@@ -69,6 +69,19 @@ Die Stellenprüfung kennt dazu einen neuen Ausgang
 `blieb_unvollstaendig`: die zweite Übersetzung hatte die Stelle, aber
 weniger Sätze als die erste.
 
+**Auch die Zusatztext-Wache fragt ohne Kontext nach**, mit ihrem
+Hinweis wie bisher. Gemessen am 07.12.2026: Ging der Abschnitt selbst
+als Kontext an das Modell, kam auf Russisch in 6 von 20 Läufen eine
+lange deutsche Rückfrage statt einer Übersetzung. Die Wache fragte mit
+demselben Kontext noch einmal, und in 2 Läufen ging die zweite Rückfrage
+hinaus. Ohne Kontext im zweiten Versuch, 100 Läufe in vier Sprachen:
+17 Rückfragen, alle neu übersetzt, keine ging hinaus. Die Probe aus
+0.6.0 (26 Abschnitte, sechs Sprachen, drei Durchgänge) ergibt dieselben
+Zahlen wie damals: 3-mal der Vers dazugeschrieben, 3-mal bestand der
+zweite Versuch, nichts über der Grenze. Ein Kontext, der dem Abschnitt
+fast gleicht (ein Wort oder ein Satzzeichen anders, ein Wort mehr;
+1920 Übersetzungen), ergab keine Rückfrage und keinen fehlenden Satz.
+
 ### Das Testprotokoll
 
 Je Abschnitt steht jetzt auch der `kontext`, der mitging (ungekürzt wie
@@ -133,7 +146,8 @@ den geheimen. Jetzt nur „Meldekanal gesetzt (<Server>)“.
 Neu: `vollstaendigkeit_test.py` (mit `vollstaendigkeit_proben.json`,
 nur selbst ausgedachte Sätze und Stellenangaben), `kontext_test.py`,
 `meldung_zeigen_test.sh`.
-Erweitert: `pruefprotokoll_test.py`, `llama_einrichten_test.py` (Probe
+Erweitert: `zusatztext_test.py` (Kontext fast gleich dem Abschnitt,
+Rückfrage), `pruefprotokoll_test.py`, `llama_einrichten_test.py` (Probe
 scheitert mit alter Unit), `online_test.sh` (zehn Units, Zurückrollen
 mit llama-Unit), `systembericht_test.sh` (Warten auf die Startkette,
 oom-Zählung, schlechtester Fall), `teile_netz_test.py` (eingeschaltete
