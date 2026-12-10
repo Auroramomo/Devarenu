@@ -60,6 +60,11 @@ AUSNAHMEN=(
   # Menschen, sondern die Stelle, an der einer stehen wird.
   "werkzeuge/stick_bauen.sh:/run/media/name/STICK"
 
+  # Der Ordner auf dem Gemeinderechner, nicht auf dem Arbeitsrechner:
+  # der Benutzer dort heisst devarenu. Die Ton-Nachlese startet vom
+  # Stick und muss den installierten Ordner ohne Suchen finden.
+  "werkzeuge/ton_nachlese.sh:/home/devarenu/Devarenu"
+
   # Ein Datum, kein Netz: der Eintrag zu 0.6.3 traegt den 10.12.2026.
   # Das Muster fuer 10.x unter "Netzadressen" ist zu weit und haelt ein
   # Datum wie 10.10., 10.11. oder 10.12. fuer eine private Adresse. Es

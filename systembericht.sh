@@ -480,50 +480,21 @@ TON_SYSTEM="$(
   echo "   oeffnet das Geraet ohnehin ueber ALSA, nicht ueber PipeWire."
 )"
 
-# Vom Dienst nur Zeilen zum Ton -- und nie eine, die einen Abschnitt
-# zeigt: "[ 123]", "[   .] ... sammle |", "[   !] Notbremse". Dahinter
-# steht Predigttext, wenn die Mitschrift im Protokoll eingeschaltet ist.
-# Ebenso nie Zuschriften aus dem Saal und die Namen aus dem Manuskript.
-TON_MUSTER='[Tt]onquelle|Aufseher|Tonstrom|ALSA|PortAudio|sounddevice|xrun|[Oo]verflow|[Uu]nderrun|Ger(ä|ae)t|Kanal|Abtastrate|Mikrofon|MIKROFON|Audio: '
-# Nach der Klammer ein Leerzeichen: so steht der Abschnitt da ("[  12]
-# 4.2s"), die Prozesskennung dagegen mit Doppelpunkt ("python[811]:").
-# [|] und nicht \|: GNU grep -E liest \| als Alternative mit leerem
-# Zweig, und der passt auf jede Zeile.
-ABSCHNITT_ZEILE='\[ *([0-9]+|[.!])\] |sammle [|]|Nachricht aus dem Saal|Manuskript:'
-# Vom Kernel zwei Sorten. Was nur von USB-Audio kommen kann
-# (snd-usb-audio, die Uhr des Geraets) und was der xhci-Controller
-# selbst meldet, immer -- "xhci_hcd <PCI-Adresse>:", nicht das "using
-# xhci_hcd", mit dem sich jedes Geraet anmeldet. Die eingebaute
-# Soundkarte (snd_hda_*) nicht: sie meldet sich bei jedem Start mit
-# einem Dutzend Zeilen und ist nicht der Ton des Dienstes. Abriss,
-# Reset und Fehler beim Lesen des Deskriptors dagegen nur fuer die
-# USB-Adressen des Audiogeraets und der Hubs davor: sonst fluten
-# Tastatur, Stick und Ladegeraet den Abschnitt.
-#
-# Welche Adressen das sind: die, an denen /sys jetzt ein USB-Audiogeraet
+# Welche Zeilen vom Dienst und vom Kernel zum Ton gehoeren und welche
+# nie hinausgehen (TON_MUSTER, ABSCHNITT_ZEILE, TON_AUDIO_MUSTER,
+# TON_XHCI_MUSTER, TON_ABRISS_MUSTER), dazu mit_hubs und
+# adressen_aus_journal: seit 0.6.4 in tonjournal.sh, damit
+# werkzeuge/ton_nachlese.sh dieselben nimmt. Begruendungen dort.
+. "$ORDNER/tonjournal.sh"
+
+# Abriss, Reset und Deskriptor nur fuer die USB-Adressen des
+# Audiogeraets und der Hubs davor. Welche Adressen das sind: die, an
+# denen /sys jetzt ein USB-Audiogeraet
 # zeigt, UND die, die in den 24 Stunden Kernel-Journal in einer Zeile
 # stehen, die sicher vom Ton kommt (TON_AUDIO_MUSTER). Steckt die
 # Scarlett inzwischen an einem anderen Anschluss, bleiben so die
 # Abrisse am alten im Bericht. Ist keine Adresse zu finden, alle
 # Adressen, und die Ueberschrift sagt das.
-TON_AUDIO_MUSTER='snd-usb-audio|snd_usb_audio|retire_capture_urb|cannot submit urb|usb_set_interface failed|cannot set freq|clock source'
-
-mit_hubs() {  # Adressen auf stdin -> dazu die Hubs davor (1-4.2 -> 1-4), ohne Doppelte
-  local a
-  while IFS= read -r a; do
-    [ -n "$a" ] || continue
-    while :; do
-      printf '%s\n' "$a"
-      case "$a" in *.*) a="${a%.*}" ;; *) break ;; esac
-    done
-  done | sort -u
-}
-
-adressen_aus_journal() {  # $1 Kernel-Zeilen -> USB-Adressen aus Zeilen, die vom Ton kommen
-  printf '%s\n' "$1" | grep -aE "$TON_AUDIO_MUSTER" \
-    | grep -aoE '(usb|snd[-_]usb[-_]audio) [0-9]+-[0-9.]*[0-9]:' \
-    | sed -E 's/^[^ ]+ //; s/:$//'
-}
 
 if programm_da journalctl; then
   TON_DIENST="$(journal "$TON_MUSTER" --since "24 hours ago" -u devarenu.service \
@@ -546,7 +517,7 @@ else
   TON_ADRESSEN_RE='[0-9]+-[0-9.]+'
   TON_ADRESSEN_TEXT="alle USB-Adressen, kein USB-Audiogeraet zu sehen"
 fi
-TON_KERN_MUSTER="$TON_AUDIO_MUSTER|xhci_hcd [0-9a-f:.]+: .*(ERROR|[Ee]rror|WARN|[Ff]ail|died|[Tt]imeout|[Hh]alt)|usb ($TON_ADRESSEN_RE): (USB disconnect|device descriptor read|reset [a-zA-Z-]+ USB device)"
+TON_KERN_MUSTER="$TON_AUDIO_MUSTER|$TON_XHCI_MUSTER|usb ($TON_ADRESSEN_RE): $TON_ABRISS_MUSTER"
 if programm_da journalctl; then
   # "(...)" sind Hinweise von journal() selbst (Zeitgrenze), die bleiben.
   TON_KERN="$(printf '%s\n' "$TON_KERN_ROH" | grep -aE "^\(|$TON_KERN_MUSTER")"

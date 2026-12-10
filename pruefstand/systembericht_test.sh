@@ -303,7 +303,7 @@ done
 # ============================================ A) systembericht.sh fuer sich
 KOPIE="$BASIS/kopie"
 mkdir -p "$KOPIE/.venv/bin" "$KOPIE/update/startkette"
-for f in systembericht.sh meldung.sh startkette.py cuda_abwarten.py \
+for f in systembericht.sh tonjournal.sh meldung.sh startkette.py cuda_abwarten.py \
          entwicklung.py zustand.py config.py VERSION; do
   cp "$ECHT/$f" "$KOPIE/$f"
 done
