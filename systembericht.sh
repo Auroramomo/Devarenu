@@ -490,13 +490,67 @@ TON_MUSTER='[Tt]onquelle|Aufseher|Tonstrom|ALSA|PortAudio|sounddevice|xrun|[Oo]v
 # [|] und nicht \|: GNU grep -E liest \| als Alternative mit leerem
 # Zweig, und der passt auf jede Zeile.
 ABSCHNITT_ZEILE='\[ *([0-9]+|[.!])\] |sammle [|]|Nachricht aus dem Saal|Manuskript:'
-TON_KERN_MUSTER='snd|cannot set freq|clock source|USB disconnect|reset [a-zA-Z-]+ USB device|xhci.*([Ee]rror|ERROR|fail|died|timeout)'
+# Vom Kernel zwei Sorten. Was nur von USB-Audio kommen kann
+# (snd-usb-audio, die Uhr des Geraets) und was der xhci-Controller
+# selbst meldet, immer -- "xhci_hcd <PCI-Adresse>:", nicht das "using
+# xhci_hcd", mit dem sich jedes Geraet anmeldet. Die eingebaute
+# Soundkarte (snd_hda_*) nicht: sie meldet sich bei jedem Start mit
+# einem Dutzend Zeilen und ist nicht der Ton des Dienstes. Abriss,
+# Reset und Fehler beim Lesen des Deskriptors dagegen nur fuer die
+# USB-Adressen des Audiogeraets und der Hubs davor: sonst fluten
+# Tastatur, Stick und Ladegeraet den Abschnitt.
+#
+# Welche Adressen das sind: die, an denen /sys jetzt ein USB-Audiogeraet
+# zeigt, UND die, die in den 24 Stunden Kernel-Journal in einer Zeile
+# stehen, die sicher vom Ton kommt (TON_AUDIO_MUSTER). Steckt die
+# Scarlett inzwischen an einem anderen Anschluss, bleiben so die
+# Abrisse am alten im Bericht. Ist keine Adresse zu finden, alle
+# Adressen, und die Ueberschrift sagt das.
+TON_AUDIO_MUSTER='snd-usb-audio|snd_usb_audio|retire_capture_urb|cannot submit urb|usb_set_interface failed|cannot set freq|clock source'
+
+mit_hubs() {  # Adressen auf stdin -> dazu die Hubs davor (1-4.2 -> 1-4), ohne Doppelte
+  local a
+  while IFS= read -r a; do
+    [ -n "$a" ] || continue
+    while :; do
+      printf '%s\n' "$a"
+      case "$a" in *.*) a="${a%.*}" ;; *) break ;; esac
+    done
+  done | sort -u
+}
+
+adressen_aus_journal() {  # $1 Kernel-Zeilen -> USB-Adressen aus Zeilen, die vom Ton kommen
+  printf '%s\n' "$1" | grep -aE "$TON_AUDIO_MUSTER" \
+    | grep -aoE '(usb|snd[-_]usb[-_]audio) [0-9]+-[0-9.]*[0-9]:' \
+    | sed -E 's/^[^ ]+ //; s/:$//'
+}
+
 if programm_da journalctl; then
   TON_DIENST="$(journal "$TON_MUSTER" --since "24 hours ago" -u devarenu.service \
                 | grep -avE "$ABSCHNITT_ZEILE")"
-  TON_KERN="$(journal "$TON_KERN_MUSTER" _TRANSPORT=kernel --since "24 hours ago")"
+  # Einmal lesen, weit genug fuer Adressen und Auswahl; gewaehlt wird
+  # unten, wenn die Adressen feststehen.
+  TON_KERN_ROH="$(journal "$TON_AUDIO_MUSTER|xhci_hcd [0-9a-f:.]+: |usb [0-9]+-[0-9.]+: " \
+                  _TRANSPORT=kernel --since "24 hours ago")"
 else
   TON_DIENST="fehlt: journalctl"
+  TON_KERN_ROH=""
+fi
+
+TON_ADRESSEN="$( { usb_audio_sys | awk '{print $1}'
+                   adressen_aus_journal "$TON_KERN_ROH"; } | mit_hubs | paste -sd ' ')"
+if [ -n "$TON_ADRESSEN" ]; then
+  TON_ADRESSEN_RE="$(printf '%s' "$TON_ADRESSEN" | sed 's/\./\\./g; s/ /|/g')"
+  TON_ADRESSEN_TEXT="nur USB $TON_ADRESSEN"
+else
+  TON_ADRESSEN_RE='[0-9]+-[0-9.]+'
+  TON_ADRESSEN_TEXT="alle USB-Adressen, kein USB-Audiogeraet zu sehen"
+fi
+TON_KERN_MUSTER="$TON_AUDIO_MUSTER|xhci_hcd [0-9a-f:.]+: .*(ERROR|[Ee]rror|WARN|[Ff]ail|died|[Tt]imeout|[Hh]alt)|usb ($TON_ADRESSEN_RE): (USB disconnect|device descriptor read|reset [a-zA-Z-]+ USB device)"
+if programm_da journalctl; then
+  # "(...)" sind Hinweise von journal() selbst (Zeitgrenze), die bleiben.
+  TON_KERN="$(printf '%s\n' "$TON_KERN_ROH" | grep -aE "^\(|$TON_KERN_MUSTER")"
+else
   TON_KERN="fehlt: journalctl"
 fi
 
@@ -632,7 +686,24 @@ rest_bauen() {  # $1 Zeilen der Startkette, $2 Zeilen je oom-Abschnitt
   oder_leer "$DIENST_UNIT" "keine Unit devarenu.service"
 }
 
-ton_bauen() {  # $1 Zeilen vom Dienst, $2 vom Kernel
+# Fuer die Ton-Journale nicht nur die letzten Zeilen: der Anfang zeigt,
+# wann es losging -- bei hundert gleichen urb-Zeilen sonst nie zu sehen.
+journal_anfang_ende() {  # $1 Titel, $2 alle Zeilen, $3 erste, $4 letzte, $5 was leer heisst
+  local n zeilen
+  zeilen="$(printf '%s\n' "$2" | grep .)"
+  n="$(printf '%s\n' "$zeilen" | grep -c .)"
+  if [ "$n" -gt $(( $3 + $4 )) ]; then
+    printf '== %s (%d Zeile(n), erste %d und letzte %d)\n' "$1" "$n" "$3" "$4"
+    printf '%s\n' "$zeilen" | head -n "$3"
+    printf '… %d Zeilen ausgelassen …\n' $(( n - $3 - $4 ))
+    printf '%s\n' "$zeilen" | tail -n "$4"
+  else
+    printf '== %s (%d Zeile(n))\n' "$1" "$n"
+    oder_leer "$zeilen" "$5"
+  fi
+}
+
+ton_bauen() {  # $1 $2 erste und letzte vom Dienst, $3 $4 vom Kernel
   printf '== Ton: Tonstrom, %s\n' "$TON_WIE"
   oder_leer "$TON_ZEIGEN" "keine Abfrage"
   echo
@@ -642,11 +713,11 @@ ton_bauen() {  # $1 Zeilen vom Dienst, $2 vom Kernel
   printf '%s\n' "== Ton: was das System sieht"
   printf '%s\n' "$TON_SYSTEM"
   echo
-  journal_abschnitt "Ton: devarenu, 24 Stunden: Tonquelle, Aufseher, Tonstrom, ALSA, PortAudio, Geraet, Kanal, Mikrofon" \
-    "$TON_DIENST" "$1" "keine solche Zeile in 24 Stunden"
+  journal_anfang_ende "Ton: devarenu, 24 Stunden: Tonquelle, Aufseher, Tonstrom, ALSA, PortAudio, Geraet, Kanal, Mikrofon" \
+    "$TON_DIENST" "$1" "$2" "keine solche Zeile in 24 Stunden"
   echo
-  journal_abschnitt "Ton: Kernel, 24 Stunden: snd, cannot set freq, clock source, USB disconnect/reset, xhci" \
-    "$TON_KERN" "$2" "keine solche Zeile in 24 Stunden"
+  journal_anfang_ende "Ton: Kernel, 24 Stunden: snd-usb-audio, urb, set_interface, freq, clock, xhci; Abriss/Reset/Deskriptor $TON_ADRESSEN_TEXT" \
+    "$TON_KERN" "$3" "$4" "keine solche Zeile in 24 Stunden"
 }
 
 bytes() { printf '%s' "$1" | LC_ALL=C wc -c; }
@@ -665,7 +736,7 @@ kappen() {  # $1 Text -> hoechstens GRENZE Bytes, an Zeilengrenzen
 # passt, und zwar immer den NEUESTEN. Abgeschnitten wird nur, wenn auch
 # drei je Abschnitt zu viel sind.
 REST="$(rest_bauen 15 20)"
-TON="$(ton_bauen 25 20)"
+TON="$(ton_bauen 5 20 5 15)"
 GANZ="$KURZ
 
 $REST
@@ -684,7 +755,9 @@ else
     [ "$(bytes "$REST")" -le "$GRENZE" ] && break
   done
   [ "$(bytes "$REST")" -le "$GRENZE" ] || REST="$(kappen "$REST")"
-  for stufe in "25 20" "15 10" "10 5" "5 3"; do
+  # Erst der Dienst kuerzer, dann der Kernel: dort stehen Abriss und
+  # Uhr des Geraets.
+  for stufe in "5 20 5 15" "5 10 5 15" "3 5 5 15" "3 5 3 7" "2 3 2 3"; do
     TON="$(ton_bauen $stufe)"
     [ "$(bytes "$TON")" -le "$GRENZE" ] && break
   done

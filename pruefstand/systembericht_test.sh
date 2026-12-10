@@ -13,7 +13,10 @@
 #    (A7 bis A9), und nur echte oom-Ereignisse zaehlt (A1). Seit 0.6.3
 #    der Ton (A10 bis A14): Strom laeuft, haengt, stockt, /api/zustand
 #    antwortet nicht, Programme fehlen; wann es zwei Meldungen statt
-#    einer oder drei werden (A15) -- und dass weder eine
+#    einer oder drei werden (A15); welche Kernel-Zeilen zum Ton zaehlen,
+#    nur fuer das Audiogeraet und seine Hubs, auch an einem frueheren
+#    Anschluss (A16); bei vielen Zeilen Anfang und Ende (A17) -- und
+#    dass weder eine
 #    Abschnittszeile aus dem Journal noch etwas anderes aus zustand.json
 #    als Geraet und Kanal hinausgeht.
 # B. Das ganze Update von v0.6.0 auf diesen Stand, ueber den Kern von
@@ -698,7 +701,134 @@ pruefe "beide unter 4096 Bytes" "ja ja" \
 printf '         (Groessen: %s Bytes, Grenze 4000)\n' \
   "$(wc -c < "$BASIS/post-zwei/1.text") + $(wc -c < "$BASIS/post-zwei/2.text")"
 
-pruefe "A1 bis A15: kein GEHEIM- in irgendeiner Meldung" "" \
+titel "A16) Kernel: die typischen USB-Audio-Fehler, nur fuer das Audiogeraet"
+# Die Scarlett steckt jetzt an 1-4 (USB_ATTRAPPE), heute frueh steckte
+# sie an 1-3: das steht nur noch im Journal. Die ersten acht Zeilen und
+# die beiden von 1-3 muessen in den Bericht; die von 1-5, 1-6 und 1-4.1
+# (ein anderes Geraet hinter einem Hub an 1-4) nicht, ebenso wenig die
+# eingebaute Soundkarte (snd_hda_*).
+KERNFEHLER="$BASIS/journal-kernfehler"
+mkdir -p "$KERNFEHLER"
+printf '%s\n' \
+  '2026-12-10T06:50:01+0100 gemeinde kernel: usb 1-3: 1:1: cannot set freq 48000 to ep 0x81' \
+  '2026-12-10T06:50:02+0100 gemeinde kernel: usb 1-3: USB disconnect, device number 4' \
+  '2026-12-10T06:55:00+0100 gemeinde kernel: snd_hda_codec_realtek hdaudioC0D0: autoconfig for ALC897: line_outs=1 (0x14/0x0/0x0/0x0/0x0) type:line' \
+  '2026-12-10T07:30:01+0100 gemeinde kernel: usb 1-4: 1:1: cannot submit urb 0, error -19: no device' \
+  '2026-12-10T07:30:02+0100 gemeinde kernel: retire_capture_urb: 31 callbacks suppressed' \
+  '2026-12-10T07:30:03+0100 gemeinde kernel: xhci_hcd 0000:00:14.0: WARN Event TRB for slot 5 ep 2 with no TDs queued?' \
+  '2026-12-10T07:30:04+0100 gemeinde kernel: usb 1-4: USB disconnect, device number 5' \
+  '2026-12-10T07:30:05+0100 gemeinde kernel: usb 1-4: 1:1: usb_set_interface failed (-71)' \
+  '2026-12-10T07:30:06+0100 gemeinde kernel: usb 1-4: 1:1: cannot set freq 48000 to ep 0x81' \
+  '2026-12-10T07:30:07+0100 gemeinde kernel: usb 1-4: device descriptor read/64, error -71' \
+  '2026-12-10T07:30:08+0100 gemeinde kernel: usb 1-4: reset high-speed USB device number 5 using xhci_hcd' \
+  '2026-12-10T07:31:01+0100 gemeinde kernel: usb 1-5: USB disconnect, device number 3' \
+  '2026-12-10T07:31:02+0100 gemeinde kernel: usb 1-5: reset low-speed USB device number 3 using xhci_hcd' \
+  '2026-12-10T07:31:03+0100 gemeinde kernel: usb 1-5: device descriptor read/64, error -71' \
+  '2026-12-10T07:31:04+0100 gemeinde kernel: usb 1-4.1: USB disconnect, device number 8' \
+  '2026-12-10T07:31:05+0100 gemeinde kernel: usb 1-6: new high-speed USB device number 7 using xhci_hcd' \
+  > "$KERNFEHLER/ton-kern.txt"
+KERN_TITEL='== Ton: Kernel, 24 Stunden'
+kern_abschnitt() {  # $1 Fall -> nur die Zeilen des Kernel-Abschnitts zum Ton
+  alle_texte "$1" | sed -n "/^$KERN_TITEL/,/^\$/p" | grep 'kernel: '
+}
+bericht kernfehler "$KERNFEHLER"
+pruefe "Rueckgabe 0, eine Zeile, geschickt" "0 1 ok" "$(geschickt_eine_zeile kernfehler)"
+pruefe "die Ueberschrift nennt die alte und die jetzige Adresse, und die Zahl" "ja" \
+  "$(alle_hat kernfehler "^$KERN_TITEL: .*Abriss/Reset/Deskriptor nur USB 1-3 1-4 \(10 Zeile\(n\)\)$")"
+for w in 'cannot submit urb' 'retire_capture_urb' 'xhci_hcd 0000:00:14.0: WARN' \
+         'usb 1-4: USB disconnect' 'usb_set_interface failed' 'usb 1-4: 1:1: cannot set freq' \
+         'usb 1-4: device descriptor read' 'usb 1-4: reset high-speed USB device' \
+         'usb 1-3: 1:1: cannot set freq' 'usb 1-3: USB disconnect'; do
+  pruefe "  dabei: $w" "ja" "$(kern_abschnitt kernfehler | grep -qF -- "$w" && echo ja || echo nein)"
+done
+pruefe "  genau diese zehn" 10 "$(kern_abschnitt kernfehler | grep -c .)"
+pruefe "  nicht: andere Geraete (1-5, 1-6, 1-4.1), nicht die eingebaute Karte" "|nein" \
+  "$(kern_abschnitt kernfehler | grep -oE 'usb 1-(5|6|4\.1):' | sort -u | paste -sd ' ')|$(kern_abschnitt kernfehler | grep -q snd_hda && echo ja || echo nein)"
+
+# Steckt das Audiogeraet hinter einem Hub (1-4.2), gehoert der Hub (1-4)
+# dazu: setzt er zurueck, ist auch der Ton weg. Das Nachbargeraet am
+# selben Hub (1-4.1) nicht.
+USB_HUB="$BASIS/usb-hub"
+mkdir -p "$USB_HUB/1-4.2" "$USB_HUB/1-4.2:1.0"
+printf '%s\n' 'Scarlett 2i2 USB' > "$USB_HUB/1-4.2/product"
+printf '%s\n' 01 > "$USB_HUB/1-4.2:1.0/bInterfaceClass"
+printf '%s\n' \
+  '2026-12-10T07:32:01+0100 gemeinde kernel: usb 1-4: reset high-speed USB device number 4 using xhci_hcd' \
+  '2026-12-10T07:32:02+0100 gemeinde kernel: usb 1-4.2: USB disconnect, device number 9' \
+  '2026-12-10T07:32:03+0100 gemeinde kernel: usb 1-4.1: USB disconnect, device number 8' \
+  > "$BASIS/journal-hub-kern.txt"
+HUB="$BASIS/journal-hub"
+mkdir -p "$HUB"
+cp "$BASIS/journal-hub-kern.txt" "$HUB/ton-kern.txt"
+bericht hub "$HUB" DEVARENU_USB_SYS="$USB_HUB"
+pruefe "hinter einem Hub: die Ueberschrift nennt Hub und Geraet" "ja" \
+  "$(alle_hat hub "^$KERN_TITEL: .*nur USB 1-4 1-4\.2 \(2 Zeile\(n\)\)$")"
+pruefe "  Hub-Reset und Abriss des Geraets ja, Nachbar am Hub nein" "ja ja nein" \
+  "$(for w in 'usb 1-4: reset' 'usb 1-4.2: USB disconnect' 'usb 1-4.1:'; do kern_abschnitt hub | grep -qF -- "$w" && echo ja || echo nein; done | paste -sd ' ')"
+
+# Keine Adresse zu finden: kein USB-Audiogeraet in /sys (abgezogen) und
+# im Journal keine Tonzeile mit Adresse. Dann alle Adressen, und das
+# steht in der Ueberschrift.
+OHNE_ADRESSE="$BASIS/journal-ohne-adresse"
+mkdir -p "$OHNE_ADRESSE" "$BASIS/usb-leer"
+printf '%s\n' \
+  '2026-12-10T07:30:02+0100 gemeinde kernel: retire_capture_urb: 31 callbacks suppressed' \
+  '2026-12-10T07:31:01+0100 gemeinde kernel: usb 1-5: USB disconnect, device number 3' \
+  '2026-12-10T07:31:04+0100 gemeinde kernel: usb 1-4.1: USB disconnect, device number 8' \
+  '2026-12-10T07:31:05+0100 gemeinde kernel: usb 1-6: new high-speed USB device number 7 using xhci_hcd' \
+  > "$OHNE_ADRESSE/ton-kern.txt"
+bericht kernfehler-ohne "$OHNE_ADRESSE" DEVARENU_USB_SYS="$BASIS/usb-leer"
+pruefe "ohne jede Adresse: die Ueberschrift sagt alle Adressen" "ja" \
+  "$(alle_hat kernfehler-ohne "^$KERN_TITEL: .*alle USB-Adressen, kein USB-Audiogeraet zu sehen \(3 Zeile\(n\)\)$")"
+pruefe "  dann auch 1-5 und 1-4.1, die Anmeldung von 1-6 aber nicht" "ja ja nein" \
+  "$(for w in 'usb 1-5: USB disconnect' 'usb 1-4.1: USB disconnect' 'usb 1-6:'; do kern_abschnitt kernfehler-ohne | grep -qF -- "$w" && echo ja || echo nein; done | paste -sd ' ')"
+
+titel "A17) Viele Zeilen: die ersten 5 und die letzten 15, dazwischen ausgelassen"
+URB="$BASIS/journal-urb"
+mkdir -p "$URB"
+for i in $(seq 1 100); do
+  printf '2026-12-10T07:%02d:%02d+0100 gemeinde kernel: usb 1-4: 1:1: cannot submit urb 0, error -19: no device\n' \
+    $((40 + (i - 1) / 60)) $(( (i - 1) % 60 ))
+done > "$URB/ton-kern.txt"
+bericht urb "$URB"
+pruefe "Rueckgabe 0, eine Zeile, geschickt" "0 1 ok" "$(geschickt_eine_zeile urb)"
+pruefe "die Ueberschrift: Gesamtzahl, erste 5, letzte 15" "ja" \
+  "$(alle_hat urb "^$KERN_TITEL: .* \(100 Zeile\(n\), erste 5 und letzte 15\)$")"
+pruefe "  20 Zeilen stehen da" 20 "$(kern_abschnitt urb | grep -c .)"
+pruefe "  die ersten fuenf: die aeltesten" "07:40:00 07:40:01 07:40:02 07:40:03 07:40:04" \
+  "$(kern_abschnitt urb | head -n 5 | sed -nE 's/^2026-12-10T([0-9:]+)\+.*/\1/p' | paste -sd ' ')"
+pruefe "  dann die Auslasszeile" "… 80 Zeilen ausgelassen …" \
+  "$(alle_texte urb | sed -n "/^$KERN_TITEL/,/^\$/p" | sed -n 7p)"
+pruefe "  die letzten fuenfzehn, bis zur neuesten" "07:41:25|07:41:39" \
+  "$(kern_abschnitt urb | tail -n 15 | head -n 1 | sed -nE 's/^2026-12-10T([0-9:]+)\+.*/\1/p')|$(kern_abschnitt urb | tail -n 1 | sed -nE 's/^2026-12-10T([0-9:]+)\+.*/\1/p')"
+pruefe "jede Meldung unter 4096 Bytes" "" \
+  "$(for f in "$BASIS"/post-urb/[0-9]*.text; do [ "$(wc -c < "$f")" -le 4096 ] || echo "${f##*/}"; done)"
+
+# Das Groesste, was vorkommen kann: je 100 lange Zeilen vom Dienst und
+# vom Kernel, dazu viel Journal im Rest. Jede Meldung muss unter 4096
+# bleiben, und die Ueberschriften sagen weiter die Gesamtzahl.
+VOLL="$BASIS/journal-voll"
+cp -r "$VIEL" "$VOLL"
+for i in $(seq 1 100); do
+  printf '2026-12-10T08:%02d:%02d+0100 gemeinde python[811]: Tonstrom tot (seit ueber 9 s kein Block), oeffne Scarlett 2i2 USB neu. Lang, damit die Zeile an die Grenze von 160 Zeichen stoesst, Nr. %03d\n' \
+    $(( (i - 1) / 60 )) $(( (i - 1) % 60 )) "$i"
+  printf '2026-12-10T09:%02d:%02d+0100 gemeinde kernel: usb 1-4: 1:1: usb_set_interface failed (-71), und noch Text, damit die Zeile an die Grenze von 160 Zeichen stoesst, Nr. %03d\n' \
+    $(( (i - 1) / 60 )) $(( (i - 1) % 60 )) "$i" >&3
+done > "$VOLL/ton-dienst.txt" 3> "$VOLL/ton-kern.txt"
+bericht voll "$VOLL"
+pruefe "Rueckgabe 0, die Zeile" "0 ok    Systembericht geschickt (3 Meldungen)" \
+  "$(cat "$BASIS/a-voll.rc") $(sed 's/^ *//' "$BASIS/a-voll.klar")"
+pruefe "jede Meldung unter 4096 Bytes" "ja ja ja" \
+  "$(for n in 1 2 3; do [ "$(wc -c < "$BASIS/post-voll/$n.text")" -le 4096 ] && echo ja || echo nein; done | paste -sd ' ')"
+pruefe "beide Ton-Journale mit Gesamtzahl und Auslasszeile" "ja ja 2" \
+  "$(alle_hat voll '^== Ton: devarenu, 24 Stunden: .* \(100 Zeile\(n\), erste [0-9]+ und letzte [0-9]+\)$') $(alle_hat voll "^$KERN_TITEL: .* \(100 Zeile\(n\), erste [0-9]+ und letzte [0-9]+\)$") $(alle_texte voll | grep -c '^… [0-9]* Zeilen ausgelassen …$')"
+pruefe "  nichts hart abgeschnitten" "nein" \
+  "$(ja_nein grep -q 'gekuerzt, die Meldung waere zu lang' "$BASIS/post-voll/3.text")"
+printf '         (Ton-Meldung: %s Bytes; Dienst %s; Kernel %s)\n' "$(wc -c < "$BASIS/post-voll/3.text")" \
+  "$(grep '^== Ton: devarenu' "$BASIS/post-voll/3.text" | sed 's/.*Mikrofon //')" \
+  "$(grep "^$KERN_TITEL" "$BASIS/post-voll/3.text" | sed 's/.*Deskriptor //')"
+
+pruefe "A1 bis A17: kein GEHEIM- in irgendeiner Meldung" "" \
   "$(cat "$BASIS"/post-*/*.text "$BASIS"/post-*/*.kopf 2>/dev/null | grep -o 'GEHEIM-[A-Z]*' | sort -u | paste -sd ' ')"
 
 # ======================================== B) das ganze Update von v0.6.0
