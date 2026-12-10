@@ -12,7 +12,8 @@
 #    Seit 0.6.2: dass er auf die Startkette wartet, hoechstens 60 s
 #    (A7 bis A9), und nur echte oom-Ereignisse zaehlt (A1). Seit 0.6.3
 #    der Ton (A10 bis A14): Strom laeuft, haengt, stockt, /api/zustand
-#    antwortet nicht, Programme fehlen -- und dass weder eine
+#    antwortet nicht, Programme fehlen; wann es zwei Meldungen statt
+#    einer oder drei werden (A15) -- und dass weder eine
 #    Abschnittszeile aus dem Journal noch etwas anderes aus zustand.json
 #    als Geraet und Kanal hinausgeht.
 # B. Das ganze Update von v0.6.0 auf diesen Stand, ueber den Kern von
@@ -648,7 +649,56 @@ pruefe "  und weiter: Geraet, ALSA, USB-Audio" "ja ja ja" \
 pruefe "ohne Warten (unter 10 s)" "ja" \
   "$([ "$(cat "$BASIS/a-ton-ohne.dauer")" -lt 10 ] && echo ja || echo nein)"
 
-pruefe "A1 bis A14: kein GEHEIM- in irgendeiner Meldung" "" \
+titel "A15) Zwei Meldungen: alles zu lang, Rest und Ton passen zusammen"
+# Zwei Meldungen gibt es genau dann, wenn Kurzfassung, Rest und Ton
+# zusammen ueber GRENZE liegen, Rest und Ton ungekuerzt aber darunter --
+# ein Fenster so breit wie die Kurzfassung. Statt einer festen Groesse,
+# die beim naechsten Umbau verrutscht: ein kleiner Bericht, dem Zeile um
+# Zeile Kernel-Journal zum Ton zuwaechst, bis es mehr als eine Meldung
+# wird. Eine Zeile ist kuerzer als die Kurzfassung, also muss das
+# Fenster getroffen werden.
+# Ohne die Dienstzeilen zum Ton, damit der Anfang sicher in eine
+# Meldung passt (mit ihnen waren es schon zwei).
+ZWEI="$BASIS/journal-zwei"
+mkdir -p "$ZWEI"
+ZWEI_ZAHLEN=""
+ZWEI_BEI=""
+for k in $(seq 0 18); do
+  cp "$DATEN/ton-kern.txt" "$ZWEI/ton-kern.txt"
+  for i in $(seq 1 "$k"); do
+    printf '2026-12-10T07:20:%02d+0100 gemeinde kernel: snd-usb-audio 1-4:1.0: Polsterzeile %02d fuer den Pruefstand, damit der Bericht waechst\n' \
+      "$i" "$i" >> "$ZWEI/ton-kern.txt"
+  done
+  bericht zwei "$ZWEI"
+  z="$(cat "$BASIS/post-zwei/zahl" 2>/dev/null || echo 0)"
+  ZWEI_ZAHLEN="$ZWEI_ZAHLEN $z"
+  if [ "$z" != 1 ]; then ZWEI_BEI="$k"; break; fi
+done
+pruefe "erst eine Meldung, dann zwei (Meldungen je Schritt:$ZWEI_ZAHLEN)" "1 2" \
+  "$(printf '%s\n' $ZWEI_ZAHLEN | head -n 1) $(printf '%s\n' $ZWEI_ZAHLEN | tail -n 1)"
+pruefe "  der Uebergang liegt innerhalb der 18 Polsterzeilen" "ja" \
+  "$([ -n "$ZWEI_BEI" ] && [ "$ZWEI_BEI" -gt 0 ] && echo ja || echo nein)"
+pruefe "Rueckgabe 0, die Zeile" "0 ok    Systembericht geschickt (2 Meldungen)" \
+  "$(cat "$BASIS/a-zwei.rc") $(sed 's/^ *//' "$BASIS/a-zwei.klar")"
+pruefe "die erste ist nur die Kurzfassung" "Systembericht nach dem Update (0.6.0 -> $NEU, ueber das Netz)|nein" \
+  "$(text zwei 1 | head -n 1)|$(ja_nein grep -q '^== ' "$BASIS/post-zwei/1.text")"
+pruefe "  mit der Zeile zum Ton" "Bloecke kommen (6 Abfragen, hoechstens 0.0 s alt)" "$(ton_kurz zwei)"
+pruefe "die zweite: erst der Rest, dann der Ton" "== startkette.py --stand|ja" \
+  "$(text zwei 2 | head -n 1)|$(alle_hat zwei '^== Ton: Tonstrom')"
+pruefe "  und der Ton steht hinter dem Rest" "ja" \
+  "$(a="$(grep -n '^== systemctl cat devarenu:' "$BASIS/post-zwei/2.text" | cut -d: -f1)"
+     b="$(grep -n '^== Ton: Tonstrom' "$BASIS/post-zwei/2.text" | cut -d: -f1)"
+     [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ] && echo ja || echo "nein ($a/$b)")"
+pruefe "  ungekuerzt: alle Polsterzeilen, nichts abgeschnitten" "$ZWEI_BEI|nein" \
+  "$(grep -c 'Polsterzeile' "$BASIS/post-zwei/2.text")|$(ja_nein grep -q 'gekuerzt, die Meldung waere zu lang' "$BASIS/post-zwei/2.text")"
+pruefe "die Betreffe (1/2) und (2/2)" "(1/2) (2/2)" \
+  "$(grep -ho '([12]/2)$' "$BASIS/post-zwei/1.kopf" "$BASIS/post-zwei/2.kopf" | paste -sd ' ')"
+pruefe "beide unter 4096 Bytes" "ja ja" \
+  "$(for n in 1 2; do [ "$(wc -c < "$BASIS/post-zwei/$n.text")" -le 4096 ] && echo ja || echo nein; done | paste -sd ' ')"
+printf '         (Groessen: %s Bytes, Grenze 4000)\n' \
+  "$(wc -c < "$BASIS/post-zwei/1.text") + $(wc -c < "$BASIS/post-zwei/2.text")"
+
+pruefe "A1 bis A15: kein GEHEIM- in irgendeiner Meldung" "" \
   "$(cat "$BASIS"/post-*/*.text "$BASIS"/post-*/*.kopf 2>/dev/null | grep -o 'GEHEIM-[A-Z]*' | sort -u | paste -sd ' ')"
 
 # ======================================== B) das ganze Update von v0.6.0
