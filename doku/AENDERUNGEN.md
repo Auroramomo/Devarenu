@@ -32,12 +32,23 @@ auf die Startkette:
   PipeWire wird nicht gefragt: der Bericht läuft als root ohne
   Benutzersitzung.
 - **Journal, 24 Stunden:** vom Dienst die Zeilen zum Ton, ohne jede
-  Zeile, die einen Abschnitt zeigt; vom Kernel snd, Frequenz, USB-Abriss
-  und xhci-Fehler.
+  Zeile, die einen Abschnitt zeigt. Vom Kernel, was von USB-Audio kommt
+  (snd-usb-audio, nicht die eingebaute Soundkarte; urb, Frequenz, Uhr
+  des Geräts), und Fehler des xhci-Controllers.
+- **Abriss, Reset und Deskriptorfehler** nur für die USB-Adressen des
+  Audiogeräts und der Hubs davor — die, an denen `/sys` es jetzt zeigt,
+  und die, die im Journal in einer Tonzeile stehen. Steckt das Gerät
+  inzwischen an einem anderen Anschluss, bleiben die Abrisse am alten
+  im Bericht; Tastatur und Stick fluten den Abschnitt nicht. Die
+  Überschrift nennt die Adressen.
+- **Bei vielen Treffern** die ersten und die letzten Zeilen, dazwischen
+  „… N Zeilen ausgelassen …“, in der Überschrift die Gesamtzahl.
 
 Kein Passwort, keine WLAN-Daten, kein ntfy-Thema, kein Predigttext.
 Wird der Bericht zu lang, sind es bis zu drei Meldungen, die
-Kurzfassung bleibt oben in der ersten. Die Tonprobe dauert höchstens
+Kurzfassung bleibt oben in der ersten. Passt der Ton nicht unter
+4096 Bytes, werden seine Journalzeilen stufenweise weniger, erst beim
+Dienst, dann beim Kernel. Die Tonprobe dauert höchstens
 30 s; die Zeitgrenze in `aktualisierung.sh` steigt darum von 160 auf
 190 s.
 
