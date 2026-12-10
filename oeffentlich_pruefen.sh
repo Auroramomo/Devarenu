@@ -64,13 +64,6 @@ AUSNAHMEN=(
   # der Benutzer dort heisst devarenu. Die Ton-Nachlese startet vom
   # Stick und muss den installierten Ordner ohne Suchen finden.
   "werkzeuge/ton_nachlese.sh:/home/devarenu/Devarenu"
-
-  # Ein Datum, kein Netz: der Eintrag zu 0.6.3 traegt den 10.12.2026.
-  # Das Muster fuer 10.x unter "Netzadressen" ist zu weit und haelt ein
-  # Datum wie 10.10., 10.11. oder 10.12. fuer eine private Adresse. Es
-  # wird spaeter repariert; bis dahin diese beiden Zeilen.
-  "doku/AENDERUNGEN.md:10.12.2026"
-  "doku/VERSIONEN.md:10.12.2026"
 )
 
 ausgenommen() {   # $1 = Datei, $2 = Fundtext
@@ -83,6 +76,36 @@ ausgenommen() {   # $1 = Datei, $2 = Fundtext
   done
   return 1
 }
+
+# ------------------------------------------------- Private Adressen
+# Eine echte IPv4-Adresse: vier Teile, jeder 0 bis 255 ohne fuehrende
+# Null, davor keine Ziffer und kein Punkt, dahinter auch nicht -- ein
+# Punkt am Satzende ist erlaubt. Bis 0.6.3 genuegte "10." mit einer
+# Zahl dahinter, und ein Datum wie 10.12.2026 galt als Adresse. Jetzt
+# bleiben Daten (10.12.2026, 10.01.2027), Versionen (0.6.4, 3.10.12)
+# und Unmoegliches (10.256.0.1) draussen. (pruefstand/oeffentlich_pruefen_test.sh)
+#
+# POSIX ERE fuer git grep -E: kein \b, kein Blick nach vorn.
+IPV4_TEIL='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
+IPV4_DAVOR='(^|[^0-9.])'
+IPV4_DANACH='([^0-9.]|[.]([^0-9]|$)|$)'
+PRIVAT_IPV4="$IPV4_DAVOR(10[.]$IPV4_TEIL[.]$IPV4_TEIL[.]$IPV4_TEIL|172[.](1[6-9]|2[0-9]|3[01])[.]$IPV4_TEIL[.]$IPV4_TEIL|192[.]168[.]$IPV4_TEIL[.]$IPV4_TEIL)$IPV4_DANACH"
+
+# Der Schritt danach: 10.0.0.x ist das Saalnetz und gehoert hierher.
+# Diese Adressen werden in der Fundzeile unkenntlich gemacht, dann wird
+# noch einmal gesucht. So bleibt eine Zeile mit 10.0.0.1 UND einer
+# fremden Adresse ein Fund -- ein Gegenmuster fuer die ganze Zeile
+# liesse sie durch.
+ohne_saalnetz() {  # $1 Zeile -> dieselbe Zeile, 10.0.0.x ersetzt durch SAALNETZ
+  # Nur die Grenze davor; hinten nimmt die laengste Uebereinstimmung die
+  # ganze Zahl. Mit einer Grenze dahinter verschluckte die erste Adresse
+  # das Zeichen vor der zweiten, und "10.0.0.1 10.0.0.2" bliebe halb.
+  printf '%s' "$1" | sed -E "s/(^|[^0-9.])10[.]0[.]0[.]$IPV4_TEIL/\\1SAALNETZ/g"
+}
+
+# Eingelesen statt gestartet (pruefstand/oeffentlich_pruefen_test.sh):
+# nur Muster und Helfer, nichts suchen.
+[ "${BASH_SOURCE[0]}" = "$0" ] || return 0
 
 # Verfolgte UND noch nicht verfolgte Dateien. Was .gitignore abdeckt,
 # bleibt aussen vor -- das wird nie veroeffentlicht.
@@ -101,8 +124,11 @@ fi
 FUNDE=0
 
 # $1 Ueberschrift  $2 Muster  $3 was daran falsch ist
+# $4 Gegenmuster fuer die ganze Zeile (leer: keines)
+# $5 Schritt danach: eine Funktion, die aus der Zeile entfernt, was
+#    erlaubt ist; passt das Muster danach nicht mehr, ist es kein Fund
 suchen() {
-  local titel="$1" muster="$2" warum="$3" nicht="${4:-}"
+  local titel="$1" muster="$2" warum="$3" nicht="${4:-}" danach="${5:-}"
   local treffer datei text n=0
   # -I laesst Binaerdateien aus, -n gibt die Zeile.
   while IFS= read -r treffer; do
@@ -118,6 +144,9 @@ suchen() {
     # (?!...) findet dort GAR NICHTS -- und eine Pruefung, die still
     # nichts tut, ist schlimmer als keine. Genau das ist passiert.
     if [ -n "$nicht" ] && printf '%s' "$text" | grep -qE "$nicht"; then
+      continue
+    fi
+    if [ -n "$danach" ] && ! "$danach" "$text" | grep -qE "$muster"; then
       continue
     fi
     [ "$n" = 0 ] && fehl "$titel"
@@ -167,12 +196,14 @@ suchen "keine fremden Laufwerkspfade" \
   "Ein Einhaengepunkt beschreibt einen einzelnen Rechner."
 
 blau "Netzadressen"
-# 10.0.0.x ist das Saalnetz und gehoert hierher. Alles andere private
-# gehoert geprueft.
+# Echte private IPv4-Adressen (PRIVAT_IPV4, oben). 10.0.0.x ist das
+# Saalnetz und gehoert hierher: das nimmt der Schritt danach heraus
+# (ohne_saalnetz). Alles andere private gehoert geprueft.
 suchen "keine fremden privaten Adressen" \
-  '(^|[^0-9.])(192\.168\.[0-9]|172\.(1[6-9]|2[0-9]|3[01])\.|10\.(([1-9][0-9]*)|0\.[1-9])\.)' \
+  "$PRIVAT_IPV4" \
   "Private Adressen verraten den Aufbau eines fremden Netzes.
-         10.0.0.x ist das Saalnetz und ausgenommen."
+         10.0.0.x ist das Saalnetz und ausgenommen." \
+  "" ohne_saalnetz
 
 blau "Zugangsdaten"
 suchen "keine privaten Schluessel" \
