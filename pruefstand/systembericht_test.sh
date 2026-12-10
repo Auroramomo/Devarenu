@@ -15,7 +15,9 @@
 #    antwortet nicht, Programme fehlen; wann es zwei Meldungen statt
 #    einer oder drei werden (A15); welche Kernel-Zeilen zum Ton zaehlen,
 #    nur fuer das Audiogeraet und seine Hubs, auch an einem frueheren
-#    Anschluss (A16); bei vielen Zeilen Anfang und Ende (A17) -- und
+#    Anschluss (A16); bei vielen Zeilen Anfang und Ende, gleiche Zeilen
+#    seit 0.6.4 als eine (A17); beim Kuerzen zuerst der Block "was das
+#    System sieht", dann die Journale (A18, und im grossen Fall) -- und
 #    dass weder eine
 #    Abschnittszeile aus dem Journal noch etwas anderes aus zustand.json
 #    als Geraet und Kanal hinausgeht.
@@ -179,10 +181,21 @@ printf '%s\n' \
   'printf "%s\n" "  Subdevices: 0/1"' \
   'printf "%s\n" "  Subdevice #0: subdevice #0"' > "$EIGEN/arecord"
 
+# Mit STUB_LSUSB=viel wie an einem echten Rechner: neben dem
+# Audiogeraet Wurzel-Hubs, Tastatur, Maus, Stick, Bluetooth (0.6.4: die
+# kurze Fassung behaelt davon nur die Scarlett, Bus 001 Device 006).
+# Sonst nur Scarlett und Tastatur, damit die Groessen der anderen Faelle
+# bleiben.
 printf '%s\n' \
   '#!/usr/bin/env bash' \
+  '[ "${STUB_LSUSB:-}" = viel ] && printf "%s\n" "Bus 001 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub"' \
   'printf "%s\n" "Bus 001 Device 006: ID 1235:8210 Focusrite-Novation Scarlett 2i2 3rd Gen"' \
-  'printf "%s\n" "Bus 001 Device 003: ID 046d:c31c Logitech, Inc. Keyboard K120"' > "$EIGEN/lsusb"
+  'printf "%s\n" "Bus 001 Device 003: ID 046d:c31c Logitech, Inc. Keyboard K120"' \
+  '[ "${STUB_LSUSB:-}" = viel ] || exit 0' \
+  'printf "%s\n" "Bus 001 Device 004: ID 046d:c077 Logitech, Inc. Mouse M105"' \
+  'printf "%s\n" "Bus 001 Device 016: ID 0951:1666 Kingston Technology DataTraveler 100 G3/G4/SE9 G2/50 Kyson"' \
+  'printf "%s\n" "Bus 001 Device 007: ID 8087:0026 Intel Corp. AX201 Bluetooth"' \
+  'printf "%s\n" "Bus 002 Device 001: ID 1d6b:0003 Linux Foundation 3.0 root hub"' > "$EIGEN/lsusb"
 
 chmod 755 "$EIGEN"/*
 export PATH="$EIGEN:$GEMEINSAM:$PATH"
@@ -260,6 +273,10 @@ printf '%s\n' 'Focusrite' > "$USB_ATTRAPPE/1-4/manufacturer"
 printf '%s\n' 1235 > "$USB_ATTRAPPE/1-4/idVendor"
 printf '%s\n' 8210 > "$USB_ATTRAPPE/1-4/idProduct"
 printf '%s\n' 480 > "$USB_ATTRAPPE/1-4/speed"
+printf '%s\n' 1 > "$USB_ATTRAPPE/1-4/busnum"
+printf '%s\n' 6 > "$USB_ATTRAPPE/1-4/devnum"
+printf '%s\n' 1 > "$USB_ATTRAPPE/1-5/busnum"
+printf '%s\n' 3 > "$USB_ATTRAPPE/1-5/devnum"
 printf '%s\n' 01 > "$USB_ATTRAPPE/1-4:1.0/bInterfaceClass"
 printf '%s\n' 01 > "$USB_ATTRAPPE/1-4:1.1/bInterfaceClass"
 printf '%s\n' 'USB Keyboard' > "$USB_ATTRAPPE/1-5/product"
@@ -734,7 +751,7 @@ kern_abschnitt() {  # $1 Fall -> nur die Zeilen des Kernel-Abschnitts zum Ton
 bericht kernfehler "$KERNFEHLER"
 pruefe "Rueckgabe 0, eine Zeile, geschickt" "0 1 ok" "$(geschickt_eine_zeile kernfehler)"
 pruefe "die Ueberschrift nennt die alte und die jetzige Adresse, und die Zahl" "ja" \
-  "$(alle_hat kernfehler "^$KERN_TITEL: .*Abriss/Reset/Deskriptor nur USB 1-3 1-4 \(10 Zeile\(n\)\)$")"
+  "$(alle_hat kernfehler "^$KERN_TITEL: .*Abriss/Reset/Deskriptor nur USB 1-3 1-4 \(10 Zeile\(n\), 10 verschieden\)$")"
 for w in 'cannot submit urb' 'retire_capture_urb' 'xhci_hcd 0000:00:14.0: WARN' \
          'usb 1-4: USB disconnect' 'usb_set_interface failed' 'usb 1-4: 1:1: cannot set freq' \
          'usb 1-4: device descriptor read' 'usb 1-4: reset high-speed USB device' \
@@ -762,7 +779,7 @@ mkdir -p "$HUB"
 cp "$BASIS/journal-hub-kern.txt" "$HUB/ton-kern.txt"
 bericht hub "$HUB" DEVARENU_USB_SYS="$USB_HUB"
 pruefe "hinter einem Hub: die Ueberschrift nennt Hub und Geraet" "ja" \
-  "$(alle_hat hub "^$KERN_TITEL: .*nur USB 1-4 1-4\.2 \(2 Zeile\(n\)\)$")"
+  "$(alle_hat hub "^$KERN_TITEL: .*nur USB 1-4 1-4\.2 \(2 Zeile\(n\), 2 verschieden\)$")"
 pruefe "  Hub-Reset und Abriss des Geraets ja, Nachbar am Hub nein" "ja ja nein" \
   "$(for w in 'usb 1-4: reset' 'usb 1-4.2: USB disconnect' 'usb 1-4.1:'; do kern_abschnitt hub | grep -qF -- "$w" && echo ja || echo nein; done | paste -sd ' ')"
 
@@ -779,30 +796,51 @@ printf '%s\n' \
   > "$OHNE_ADRESSE/ton-kern.txt"
 bericht kernfehler-ohne "$OHNE_ADRESSE" DEVARENU_USB_SYS="$BASIS/usb-leer"
 pruefe "ohne jede Adresse: die Ueberschrift sagt alle Adressen" "ja" \
-  "$(alle_hat kernfehler-ohne "^$KERN_TITEL: .*alle USB-Adressen, kein USB-Audiogeraet zu sehen \(3 Zeile\(n\)\)$")"
+  "$(alle_hat kernfehler-ohne "^$KERN_TITEL: .*alle USB-Adressen, kein USB-Audiogeraet zu sehen \(3 Zeile\(n\), 3 verschieden\)$")"
 pruefe "  dann auch 1-5 und 1-4.1, die Anmeldung von 1-6 aber nicht" "ja ja nein" \
   "$(for w in 'usb 1-5: USB disconnect' 'usb 1-4.1: USB disconnect' 'usb 1-6:'; do kern_abschnitt kernfehler-ohne | grep -qF -- "$w" && echo ja || echo nein; done | paste -sd ' ')"
 
-titel "A17) Viele Zeilen: die ersten 5 und die letzten 15, dazwischen ausgelassen"
+titel "A17) Viele Zeilen: gleiche werden eine (0.6.4), von verschiedenen die ersten 5 und die letzten 15"
+# 100 gleiche urb-Zeilen und 115 gleiche zur Uhr des Geraets: je eine
+# Zeile mit erster und letzter Zeit und der Anzahl.
 URB="$BASIS/journal-urb"
 mkdir -p "$URB"
 for i in $(seq 1 100); do
   printf '2026-12-10T07:%02d:%02d+0100 gemeinde kernel: usb 1-4: 1:1: cannot submit urb 0, error -19: no device\n' \
     $((40 + (i - 1) / 60)) $(( (i - 1) % 60 ))
 done > "$URB/ton-kern.txt"
+for i in $(seq 1 115); do
+  printf '2026-12-10T08:%02d:%02d+0100 gemeinde kernel: usb 1-4: clock source 41 is not valid, cannot use\n' \
+    $(( (i - 1) / 60 )) $(( (i - 1) % 60 ))
+done >> "$URB/ton-kern.txt"
 bericht urb "$URB"
 pruefe "Rueckgabe 0, eine Zeile, geschickt" "0 1 ok" "$(geschickt_eine_zeile urb)"
-pruefe "die Ueberschrift: Gesamtzahl, erste 5, letzte 15" "ja" \
-  "$(alle_hat urb "^$KERN_TITEL: .* \(100 Zeile\(n\), erste 5 und letzte 15\)$")"
-pruefe "  20 Zeilen stehen da" 20 "$(kern_abschnitt urb | grep -c .)"
+pruefe "die Ueberschrift: Gesamtzahl und wie viele verschieden" "ja" \
+  "$(alle_hat urb "^$KERN_TITEL: .* \(215 Zeile\(n\), 2 verschieden\)$")"
+pruefe "  zwei Zeilen stehen da, mit erster und letzter Zeit und Anzahl" \
+  "2026-12-10T07:40:00 – 2026-12-10T07:41:39 ×100 kernel: usb 1-4: 1:1: cannot submit urb 0, error -19: no device|2026-12-10T08:00:00 – 2026-12-10T08:01:54 ×115 kernel: usb 1-4: clock source 41 is not valid, cannot use" \
+  "$(kern_abschnitt urb | paste -sd '|')"
+pruefe "  nichts ausgelassen" "nein" "$(alle_hat urb '^… [0-9]* Zeilen ausgelassen …$')"
+# 100 verschiedene: erste 5, Auslasszeile, letzte 15.
+URB2="$BASIS/journal-urb-verschieden"
+mkdir -p "$URB2"
+for i in $(seq 1 100); do
+  printf '2026-12-10T07:%02d:%02d+0100 gemeinde kernel: usb 1-4: 1:1: cannot submit urb %d, error -19: no device\n' \
+    $((40 + (i - 1) / 60)) $(( (i - 1) % 60 )) "$i"
+done > "$URB2/ton-kern.txt"
+bericht urb2 "$URB2"
+pruefe "verschiedene: Rueckgabe 0, eine Zeile, geschickt" "0 1 ok" "$(geschickt_eine_zeile urb2)"
+pruefe "  die Ueberschrift: Gesamtzahl, verschieden, erste 5, letzte 15" "ja" \
+  "$(alle_hat urb2 "^$KERN_TITEL: .* \(100 Zeile\(n\), 100 verschieden, erste 5 und letzte 15\)$")"
+pruefe "  20 Zeilen stehen da" 20 "$(kern_abschnitt urb2 | grep -c .)"
 pruefe "  die ersten fuenf: die aeltesten" "07:40:00 07:40:01 07:40:02 07:40:03 07:40:04" \
-  "$(kern_abschnitt urb | head -n 5 | sed -nE 's/^2026-12-10T([0-9:]+)\+.*/\1/p' | paste -sd ' ')"
+  "$(kern_abschnitt urb2 | head -n 5 | sed -nE 's/^2026-12-10T([0-9:]+) ×1 .*/\1/p' | paste -sd ' ')"
 pruefe "  dann die Auslasszeile" "… 80 Zeilen ausgelassen …" \
-  "$(alle_texte urb | sed -n "/^$KERN_TITEL/,/^\$/p" | sed -n 7p)"
+  "$(alle_texte urb2 | sed -n "/^$KERN_TITEL/,/^\$/p" | sed -n 7p)"
 pruefe "  die letzten fuenfzehn, bis zur neuesten" "07:41:25|07:41:39" \
-  "$(kern_abschnitt urb | tail -n 15 | head -n 1 | sed -nE 's/^2026-12-10T([0-9:]+)\+.*/\1/p')|$(kern_abschnitt urb | tail -n 1 | sed -nE 's/^2026-12-10T([0-9:]+)\+.*/\1/p')"
+  "$(kern_abschnitt urb2 | tail -n 15 | head -n 1 | sed -nE 's/^2026-12-10T([0-9:]+) ×1 .*/\1/p')|$(kern_abschnitt urb2 | tail -n 1 | sed -nE 's/^2026-12-10T([0-9:]+) ×1 .*/\1/p')"
 pruefe "jede Meldung unter 4096 Bytes" "" \
-  "$(for f in "$BASIS"/post-urb/[0-9]*.text; do [ "$(wc -c < "$f")" -le 4096 ] || echo "${f##*/}"; done)"
+  "$(for f in "$BASIS"/post-urb/[0-9]*.text "$BASIS"/post-urb2/[0-9]*.text; do [ "$(wc -c < "$f")" -le 4096 ] || echo "${f##*/}"; done)"
 
 # Das Groesste, was vorkommen kann: je 100 lange Zeilen vom Dienst und
 # vom Kernel, dazu viel Journal im Rest. Jede Meldung muss unter 4096
@@ -810,25 +848,59 @@ pruefe "jede Meldung unter 4096 Bytes" "" \
 VOLL="$BASIS/journal-voll"
 cp -r "$VIEL" "$VOLL"
 for i in $(seq 1 100); do
-  printf '2026-12-10T08:%02d:%02d+0100 gemeinde python[811]: Tonstrom tot (seit ueber 9 s kein Block), oeffne Scarlett 2i2 USB neu. Lang, damit die Zeile an die Grenze von 160 Zeichen stoesst, Nr. %03d\n' \
+  # Die Nummer vorn: was hinter Zeichen 160 steht, faellt weg, und dann
+  # waeren alle hundert gleich -- und seit 0.6.4 eine Zeile.
+  printf '2026-12-10T08:%02d:%02d+0100 gemeinde python[811]: Nr. %03d: Tonstrom tot (seit ueber 9 s kein Block), oeffne Scarlett 2i2 USB neu. Lang, damit die Zeile an die Grenze von 160 Zeichen stoesst\n' \
     $(( (i - 1) / 60 )) $(( (i - 1) % 60 )) "$i"
   printf '2026-12-10T09:%02d:%02d+0100 gemeinde kernel: usb 1-4: 1:1: usb_set_interface failed (-71), und noch Text, damit die Zeile an die Grenze von 160 Zeichen stoesst, Nr. %03d\n' \
     $(( (i - 1) / 60 )) $(( (i - 1) % 60 )) "$i" >&3
 done > "$VOLL/ton-dienst.txt" 3> "$VOLL/ton-kern.txt"
-bericht voll "$VOLL"
+bericht voll "$VOLL" STUB_LSUSB=viel
 pruefe "Rueckgabe 0, die Zeile" "0 ok    Systembericht geschickt (3 Meldungen)" \
   "$(cat "$BASIS/a-voll.rc") $(sed 's/^ *//' "$BASIS/a-voll.klar")"
 pruefe "jede Meldung unter 4096 Bytes" "ja ja ja" \
   "$(for n in 1 2 3; do [ "$(wc -c < "$BASIS/post-voll/$n.text")" -le 4096 ] && echo ja || echo nein; done | paste -sd ' ')"
 pruefe "beide Ton-Journale mit Gesamtzahl und Auslasszeile" "ja ja 2" \
-  "$(alle_hat voll '^== Ton: devarenu, 24 Stunden: .* \(100 Zeile\(n\), erste [0-9]+ und letzte [0-9]+\)$') $(alle_hat voll "^$KERN_TITEL: .* \(100 Zeile\(n\), erste [0-9]+ und letzte [0-9]+\)$") $(alle_texte voll | grep -c '^… [0-9]* Zeilen ausgelassen …$')"
+  "$(alle_hat voll '^== Ton: devarenu, 24 Stunden: .* \(100 Zeile\(n\), 100 verschieden, erste [0-9]+ und letzte [0-9]+\)$') $(alle_hat voll "^$KERN_TITEL: .* \(100 Zeile\(n\), 100 verschieden, erste [0-9]+ und letzte [0-9]+\)$") $(alle_texte voll | grep -c '^… [0-9]* Zeilen ausgelassen …$')"
 pruefe "  nichts hart abgeschnitten" "nein" \
   "$(ja_nein grep -q 'gekuerzt, die Meldung waere zu lang' "$BASIS/post-voll/3.text")"
 printf '         (Ton-Meldung: %s Bytes; Dienst %s; Kernel %s)\n' "$(wc -c < "$BASIS/post-voll/3.text")" \
   "$(grep '^== Ton: devarenu' "$BASIS/post-voll/3.text" | sed 's/.*Mikrofon //')" \
   "$(grep "^$KERN_TITEL" "$BASIS/post-voll/3.text" | sed 's/.*Deskriptor //')"
+pruefe "  der Block 'was das System sieht' ist kurz (0.6.4)" "ja ja ja nein nein" \
+  "$(ja_nein grep -q '^-- arecord -l: weggelassen' "$BASIS/post-voll/3.text") $(ja_nein grep -q '^-- lsusb: nur Audiogeraete und Hubs davor' "$BASIS/post-voll/3.text") $(ja_nein grep -q '^Bus 001 Device 006: ID 1235:8210 Focusrite' "$BASIS/post-voll/3.text") $(ja_nein grep -qE 'Keyboard|Mouse|DataTraveler|Bluetooth|root hub' "$BASIS/post-voll/3.text") $(ja_nein grep -q '^card 0: USB' "$BASIS/post-voll/3.text")"
+pruefe "  die Karten stehen trotzdem da, USB-Audio laut /sys auch" "ja ja" \
+  "$(ja_nein grep -q 'USB-Audio - Scarlett 2i2 USB$' "$BASIS/post-voll/3.text") $(ja_nein grep -q '^1-4 1235:8210 ' "$BASIS/post-voll/3.text")"
+pruefe "ohne Kuerzen (A10): der volle Block, alle lsusb-Zeilen" "nein 2" \
+  "$(alle_hat ton-laeuft 'arecord -l: weggelassen') $(alle_texte ton-laeuft | grep -c '^Bus 00[12] Device ')"
 
-pruefe "A1 bis A17: kein GEHEIM- in irgendeiner Meldung" "" \
+titel "A18) Kuerzen: erst der Block 'was das System sieht', dann die Journale (0.6.4)"
+# Dem Dienst-Journal waechst Zeile um Zeile zu, alle verschieden. Sobald
+# die Ton-Meldung nicht mehr passt, wird zuerst der Systemblock kurz --
+# und weil eine Zeile kuerzer ist als das, was der kurze Block spart,
+# stehen in diesem Schritt noch alle Journalzeilen da.
+WACHS="$BASIS/journal-wachs"
+A18_BEI=""
+A18_ZAHLEN=""
+for k in $(seq 0 25); do
+  rm -rf "$WACHS"; cp -r "$DATEN" "$WACHS"
+  for i in $(seq 1 "$k"); do
+    printf '2026-12-10T07:30:%02d+0100 gemeinde python[811]: Tonstrom tot (seit ueber 9 s kein Block), Wachstumszeile %02d fuer den Pruefstand, lang genug\n' \
+      "$i" "$i" >> "$WACHS/ton-dienst.txt"
+  done
+  bericht wachs "$WACHS" STUB_LSUSB=viel
+  t="$BASIS/post-wachs/3.text"
+  A18_ZAHLEN="$A18_ZAHLEN $(wc -c < "$t" 2>/dev/null || echo ?)"
+  if grep -q '^-- arecord -l: weggelassen' "$t" 2>/dev/null; then A18_BEI="$k"; break; fi
+done
+pruefe "der Systemblock wird irgendwann kurz (Bytes je Schritt:$A18_ZAHLEN)" "ja" \
+  "$([ -n "$A18_BEI" ] && [ "$A18_BEI" -gt 0 ] && echo ja || echo "nein (${A18_BEI:-nie})")"
+pruefe "  in diesem Schritt: alle Wachstumszeilen, nichts ausgelassen" "${A18_BEI:-?}|nein" \
+  "$(grep -c 'Wachstumszeile' "$BASIS/post-wachs/3.text")|$(ja_nein grep -q '^… [0-9]* Zeilen ausgelassen …$' "$BASIS/post-wachs/3.text")"
+pruefe "  und die Meldung passt" "ja" \
+  "$([ "$(wc -c < "$BASIS/post-wachs/3.text")" -le 4000 ] && echo ja || echo nein)"
+
+pruefe "A1 bis A18: kein GEHEIM- in irgendeiner Meldung" "" \
   "$(cat "$BASIS"/post-*/*.text "$BASIS"/post-*/*.kopf 2>/dev/null | grep -o 'GEHEIM-[A-Z]*' | sort -u | paste -sd ' ')"
 
 # ======================================== B) das ganze Update von v0.6.0

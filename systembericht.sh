@@ -52,6 +52,11 @@
 # als zweite; passt auch das nicht, der Ton als dritte, je notfalls
 # gekuerzt. Die Kurzfassung bleibt immer oben in der ersten.
 #
+# In den Ton-Journalen werden gleiche Zeilen zuerst eine (0.6.4), und
+# beim Kuerzen der Ton-Meldung wird zuerst der Block "was das System
+# sieht" kleiner (ohne arecord -l, von lsusb nur die Audiogeraete und
+# Hubs davor), erst dann weniger Journalzeilen.
+#
 # KEIN WARTEN AUF NETZ
 #
 # Weder auf dem Stick-Weg (refs/stick/*) noch sonst. Ueber das Netz hat
@@ -110,6 +115,15 @@ PY="$ORDNER/.venv/bin/python"
 
 gut()  { printf '   \033[32mok\033[0m    %s\n' "$*"; }
 warn() { printf '   \033[33m!\033[0m     %s\n' "$*"; }
+
+# Welche Zeilen vom Dienst und vom Kernel zum Ton gehoeren und welche
+# nie hinausgehen (TON_MUSTER, ABSCHNITT_ZEILE, TON_AUDIO_MUSTER,
+# TON_XHCI_MUSTER, TON_ABRISS_MUSTER), dazu mit_hubs,
+# adressen_aus_journal und ton_zusammenfassen: seit 0.6.4 in
+# tonjournal.sh, damit werkzeuge/ton_nachlese.sh dieselben nimmt.
+# Begruendungen dort. Hier oben, weil auch die oom-Abschnitte
+# ABSCHNITT_ZEILE brauchen.
+. "$ORDNER/tonjournal.sh"
 
 NUR_ZEIGEN=nein
 [ "${1:-}" = --zeigen ] && NUR_ZEIGEN=ja
@@ -451,42 +465,74 @@ usb_sys_liste() {  # ohne lsusb: jedes USB-Geraet mit seinem Namen
   done
 }
 
-TON_SYSTEM="$(
+# Jede Quelle einmal abfragen; zusammengesetzt wird zweimal: voll, und
+# fuer den Fall, dass die Ton-Meldung zu lang wird, kurz (0.6.4) --
+# ohne arecord -l, wenn /proc/asound/cards dasteht (dieselben Karten),
+# und von lsusb nur die Audiogeraete und die Hubs davor.
+SYS_CARDS_DA=nein
+if [ -r "$ASOUND/cards" ]; then
+  SYS_CARDS_DA=ja
+  SYS_CARDS="$(oder_leer "$(begrenzt cat "$ASOUND/cards" | saeubern)" "keine Karte")"
+else
+  SYS_CARDS="fehlt: /proc/asound/cards (kein ALSA im Kern?)"
+fi
+SYS_OFFEN="$(oder_leer "$(offene_aufnahmen | saeubern)" "keiner offen")"
+if programm_da arecord; then
+  SYS_ARECORD="$(oder_leer "$(begrenzt arecord -l | grep -av 'Subdevice #' | saeubern)" "keine Ausgabe")"
+else
+  SYS_ARECORD="fehlt: arecord"
+fi
+SYS_USB_AUDIO_ROH="$(usb_audio_sys)"
+# Die Audiogeraete und die Hubs davor, als "Bus 001 Device 006:" --
+# so beginnt jede Zeile von lsusb. busnum und devnum stehen in /sys.
+SYS_AUDIO_ADRESSEN="$(printf '%s\n' "$SYS_USB_AUDIO_ROH" | awk 'NF {print $1}' | mit_hubs)"
+SYS_AUDIO_BUSGERAET="$(printf '%s\n' "$SYS_AUDIO_ADRESSEN" | while IFS= read -r a; do
+    [ -n "$a" ] || continue
+    b="$(cat "$USB_SYS/$a/busnum" 2>/dev/null)"; d="$(cat "$USB_SYS/$a/devnum" 2>/dev/null)"
+    case "$b$d" in ''|*[!0-9]*) continue ;; esac
+    printf 'Bus %03d Device %03d:\n' "$((10#$b))" "$((10#$d))"
+  done)"
+if programm_da lsusb; then
+  SYS_USB_KOPF="-- lsusb"
+  SYS_USB="$(begrenzt lsusb | saeubern)"
+  SYS_USB_KURZ="$(printf '%s\n' "$SYS_USB" \
+                  | grep -aF -f <(printf '%s\n' "$SYS_AUDIO_BUSGERAET" | grep .))"
+else
+  SYS_USB_KOPF="-- USB (fehlt: lsusb; die Namen aus /sys/bus/usb/devices/*/product)"
+  SYS_USB="$(usb_sys_liste | saeubern)"
+  SYS_USB_KURZ="$(printf '%s\n' "$SYS_USB" \
+                  | grep -aE "^($(printf '%s\n' "$SYS_AUDIO_ADRESSEN" | grep . \
+                                  | sed 's/\./\\./g' | paste -sd '|')) ")"
+fi
+[ -n "$SYS_AUDIO_ADRESSEN" ] || SYS_USB_KURZ=""
+
+ton_system_bauen() {  # $1 voll|kurz
   echo "-- /proc/asound/cards"
-  if [ -r "$ASOUND/cards" ]; then
-    oder_leer "$(begrenzt cat "$ASOUND/cards" | saeubern)" "keine Karte"
-  else
-    echo "fehlt: /proc/asound/cards (kein ALSA im Kern?)"
-  fi
+  printf '%s\n' "$SYS_CARDS"
   echo "-- offene Aufnahmekanaele (/proc/asound/card*/pcm*c/sub*)"
-  oder_leer "$(offene_aufnahmen | saeubern)" "keiner offen"
-  echo "-- arecord -l"
-  if programm_da arecord; then
-    oder_leer "$(begrenzt arecord -l | grep -av 'Subdevice #' | saeubern)" "keine Ausgabe"
+  printf '%s\n' "$SYS_OFFEN"
+  if [ "$1" = kurz ] && [ "$SYS_CARDS_DA" = ja ]; then
+    echo "-- arecord -l: weggelassen (Platz), die Karten stehen oben"
   else
-    echo "fehlt: arecord"
+    echo "-- arecord -l"
+    printf '%s\n' "$SYS_ARECORD"
   fi
-  if programm_da lsusb; then
-    echo "-- lsusb"
-    oder_leer "$(begrenzt lsusb | saeubern)" "keine Ausgabe"
+  if [ "$1" = kurz ]; then
+    printf '%s: nur Audiogeraete und Hubs davor (Platz)\n' "$SYS_USB_KOPF"
+    oder_leer "$SYS_USB_KURZ" "kein USB-Audiogeraet"
   else
-    echo "-- USB (fehlt: lsusb; die Namen aus /sys/bus/usb/devices/*/product)"
-    oder_leer "$(usb_sys_liste | saeubern)" "kein USB-Geraet"
+    echo "$SYS_USB_KOPF"
+    oder_leer "$SYS_USB" "$([ "$SYS_USB_KOPF" = "-- lsusb" ] && echo "keine Ausgabe" || echo "kein USB-Geraet")"
   fi
   echo "-- USB-Audio laut /sys (Schnittstellenklasse 01)"
-  oder_leer "$(usb_audio_sys | saeubern)" "kein USB-Audiogeraet"
+  oder_leer "$(printf '%s\n' "$SYS_USB_AUDIO_ROH" | saeubern)" "kein USB-Audiogeraet"
   echo "-- PipeWire/pactl: nicht abgefragt. Der Bericht laeuft als root ohne"
   echo "   Benutzersitzung, pactl braeuchte deren XDG_RUNTIME_DIR; der Dienst"
   echo "   oeffnet das Geraet ohnehin ueber ALSA, nicht ueber PipeWire."
-)"
+}
 
-# Welche Zeilen vom Dienst und vom Kernel zum Ton gehoeren und welche
-# nie hinausgehen (TON_MUSTER, ABSCHNITT_ZEILE, TON_AUDIO_MUSTER,
-# TON_XHCI_MUSTER, TON_ABRISS_MUSTER), dazu mit_hubs und
-# adressen_aus_journal: seit 0.6.4 in tonjournal.sh, damit
-# werkzeuge/ton_nachlese.sh dieselben nimmt. Begruendungen dort.
-. "$ORDNER/tonjournal.sh"
-
+# Die Muster stehen in tonjournal.sh (oben eingelesen).
+#
 # Abriss, Reset und Deskriptor nur fuer die USB-Adressen des
 # Audiogeraets und der Hubs davor. Welche Adressen das sind: die, an
 # denen /sys jetzt ein USB-Audiogeraet
@@ -658,23 +704,27 @@ rest_bauen() {  # $1 Zeilen der Startkette, $2 Zeilen je oom-Abschnitt
 }
 
 # Fuer die Ton-Journale nicht nur die letzten Zeilen: der Anfang zeigt,
-# wann es losging -- bei hundert gleichen urb-Zeilen sonst nie zu sehen.
+# wann es losging. Seit 0.6.4 werden gleiche Zeilen vorher eine
+# (ton_zusammenfassen, tonjournal.sh: "erste - letzte xN Text"); erste
+# und letzte zaehlen danach. Hundert gleiche urb-Zeilen sind so eine.
 journal_anfang_ende() {  # $1 Titel, $2 alle Zeilen, $3 erste, $4 letzte, $5 was leer heisst
-  local n zeilen
-  zeilen="$(printf '%s\n' "$2" | grep .)"
-  n="$(printf '%s\n' "$zeilen" | grep -c .)"
-  if [ "$n" -gt $(( $3 + $4 )) ]; then
-    printf '== %s (%d Zeile(n), erste %d und letzte %d)\n' "$1" "$n" "$3" "$4"
+  local n m zeilen
+  n="$(printf '%s\n' "$2" | grep -c .)"
+  zeilen="$(printf '%s\n' "$2" | grep . | ton_zusammenfassen)"
+  m="$(printf '%s\n' "$zeilen" | grep -c .)"
+  if [ "$m" -gt $(( $3 + $4 )) ]; then
+    printf '== %s (%d Zeile(n), %d verschieden, erste %d und letzte %d)\n' \
+      "$1" "$n" "$m" "$3" "$4"
     printf '%s\n' "$zeilen" | head -n "$3"
-    printf '… %d Zeilen ausgelassen …\n' $(( n - $3 - $4 ))
+    printf '… %d Zeilen ausgelassen …\n' $(( m - $3 - $4 ))
     printf '%s\n' "$zeilen" | tail -n "$4"
   else
-    printf '== %s (%d Zeile(n))\n' "$1" "$n"
+    printf '== %s (%d Zeile(n), %d verschieden)\n' "$1" "$n" "$m"
     oder_leer "$zeilen" "$5"
   fi
 }
 
-ton_bauen() {  # $1 $2 erste und letzte vom Dienst, $3 $4 vom Kernel
+ton_bauen() {  # $1 $2 erste und letzte vom Dienst, $3 $4 vom Kernel, $5 voll|kurz
   printf '== Ton: Tonstrom, %s\n' "$TON_WIE"
   oder_leer "$TON_ZEIGEN" "keine Abfrage"
   echo
@@ -682,7 +732,7 @@ ton_bauen() {  # $1 $2 erste und letzte vom Dienst, $3 $4 vom Kernel
   oder_leer "$TON_GERAET" "keine Ausgabe"
   echo
   printf '%s\n' "== Ton: was das System sieht"
-  printf '%s\n' "$TON_SYSTEM"
+  ton_system_bauen "${5:-voll}"
   echo
   journal_anfang_ende "Ton: devarenu, 24 Stunden: Tonquelle, Aufseher, Tonstrom, ALSA, PortAudio, Geraet, Kanal, Mikrofon" \
     "$TON_DIENST" "$1" "$2" "keine solche Zeile in 24 Stunden"
@@ -707,7 +757,7 @@ kappen() {  # $1 Text -> hoechstens GRENZE Bytes, an Zeilengrenzen
 # passt, und zwar immer den NEUESTEN. Abgeschnitten wird nur, wenn auch
 # drei je Abschnitt zu viel sind.
 REST="$(rest_bauen 15 20)"
-TON="$(ton_bauen 5 20 5 15)"
+TON="$(ton_bauen 5 20 5 15 voll)"
 GANZ="$KURZ
 
 $REST
@@ -726,9 +776,11 @@ else
     [ "$(bytes "$REST")" -le "$GRENZE" ] && break
   done
   [ "$(bytes "$REST")" -le "$GRENZE" ] || REST="$(kappen "$REST")"
-  # Erst der Dienst kuerzer, dann der Kernel: dort stehen Abriss und
-  # Uhr des Geraets.
-  for stufe in "5 20 5 15" "5 10 5 15" "3 5 5 15" "3 5 3 7" "2 3 2 3"; do
+  # Zuerst der Block "was das System sieht" kurz (0.6.4), bei vollen
+  # Journalen. Erst dann die Journale: der Dienst kuerzer, dann der
+  # Kernel -- dort stehen Abriss und Uhr des Geraets.
+  for stufe in "5 20 5 15 voll" "5 20 5 15 kurz" "5 10 5 15 kurz" \
+               "3 5 5 15 kurz" "3 5 3 7 kurz" "2 3 2 3 kurz"; do
     TON="$(ton_bauen $stufe)"
     [ "$(bytes "$TON")" -le "$GRENZE" ] && break
   done
