@@ -213,6 +213,10 @@ printf '%s\n' \
   '2026-11-12T09:14:05+0100 gemeinde systemd[1]: devarenu.service: Main process exited, code=killed, status=9/KILL' \
   "2026-11-12T09:14:05+0100 gemeinde systemd[1]: devarenu.service: Failed with result 'oom-kill'." \
   '2026-11-12T09:14:06+0100 gemeinde python[5151]: Aufnahme beendet' \
+  '2026-11-12T09:14:07+0100 gemeinde python[5151]: [  12] 4.2s Ton, STT 0.81s | GEHEIM-PREDIGT memory kill oom' \
+  '2026-11-12T09:14:08+0100 gemeinde python[5151]: [   .] 2.1s Ton, sammle | GEHEIM-PREDIGT Memory' \
+  '2026-11-12T09:14:09+0100 gemeinde python[5151]: Nachricht aus dem Saal (de): GEHEIM-ZUSCHRIFT killt den Speicher' \
+  '2026-11-12T09:14:10+0100 gemeinde python[5151]: Manuskript: GEHEIM-MANUSKRIPT oom' \
   '2026-11-14T13:02:10+0100 gemeinde systemd[1]: devarenu.service: Main process exited, code=killed, status=15/TERM' \
   '2026-11-14T13:02:11+0100 gemeinde systemd[1]: devarenu-llama.service: Consumed 3min 12.345s CPU time, 9.1G memory peak.' \
   '2026-11-14T13:02:12+0100 gemeinde systemd[1]: devarenu-llama.service: Deactivated successfully.' \
@@ -414,6 +418,10 @@ pruefe "die Kernel-Zeile ohne USB, ohne Rechnernamen" \
   "$(grep 'Killed process 4242' "$BASIS/post-gut/alle.txt")"
 pruefe "die Dienstzeilen ohne 'Aufnahme beendet'" "nein" \
   "$(ja_nein grep -q 'Aufnahme beendet' "$BASIS/post-gut/alle.txt")"
+# 0.6.4: die oom-Abschnitte ohne ABSCHNITT_ZEILE -- dort stand "memory"
+# oder "kill" mitten im Predigttext und ging bis 0.6.3 hinaus.
+pruefe "oom vom Dienst: keine Abschnittszeile, Zuschrift, Manuskript" "" \
+  "$(grep -oE 'GEHEIM-[A-Z]*|sammle|STT [0-9]|Nachricht aus dem Saal|Manuskript' "$BASIS/post-gut/alle.txt" | sort -u | paste -sd ' ')"
 pruefe "die Startkette ohne die Pult-Zeile" "nein" \
   "$(ja_nein grep -q 'Pult unter' "$BASIS/post-gut/alle.txt")"
 pruefe "Unit-Zeilen: nur die genannten, kein Kommentar" \

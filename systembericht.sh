@@ -375,9 +375,12 @@ OOMD="$(begrenzt systemctl is-active systemd-oomd)"
 # saehe einen oom-kill von vor drei Tagen nie.
 KERN_OOM="$(journal '[Oo]ut of memory|[Oo][Oo][Mm]|[Kk]illed process' \
             _TRANSPORT=kernel --since "$TAGE days ago")"
+# Auch hier nie eine Abschnittszeile (0.6.4): "memory" oder "kill"
+# kann in einem Satz der Predigt stehen, und dann stuende er im Bericht.
 DIENST_OOM="$(journal '[Oo][Oo][Mm]|[Mm][Ee][Mm][Oo][Rr][Yy]|[Kk][Ii][Ll][Ll]' \
               --since "$TAGE days ago" -u devarenu.service \
-              -u devarenu-llama.service -u systemd-oomd.service)"
+              -u devarenu-llama.service -u systemd-oomd.service \
+              | grep -avE "$ABSCHNITT_ZEILE")"
 
 # Wie weit das Journal zurueckreicht: ohne das sagt "leer" nichts.
 BOOTS="$(begrenzt journalctl --list-boots --no-pager \
