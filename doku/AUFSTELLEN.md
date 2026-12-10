@@ -959,7 +959,9 @@ Seit 0.3.6 steht sie in `netz.json`, Vorgabe `wayland`:
 
 `rechner_einrichten.sh` schreibt danach `Session=plasmax11` statt
 `plasma`, und der Systemcheck vergleicht gegen diesen Wert. Das Paket
-`plasma-x11-session` liegt im Reparaturvorrat.
+`plasma-x11-session` liegt seit 0.6.4 nicht mehr im Reparaturvorrat:
+seit Plasma 6.8 gibt es es in Arch nicht mehr, und eine Sitzung
+`plasmax11` damit auch nicht.
 
 > **Umgestellt wird nur VOR ORT.** Kommt der Rechner in der neuen
 > Sitzung nicht hoch, hilft bis zur nächsten Fahrt nichts — und dann
@@ -989,11 +991,12 @@ bringt das Pult in den eigenen Browser. Damit ist alles erreichbar,
 was man aus der Ferne braucht — ohne die Portal-Frage überhaupt zu
 stellen.
 
-Der Umstieg auf X11 bliebe die Alternative, und `plasma-x11-session`
-liegt seit 0.3.3 im Reparaturvorrat bereit. **Aus der Ferne wird er
-nicht gemacht:** kommt der Rechner in der neuen Sitzung nicht hoch,
-hilft bis zur nächsten Fahrt nichts, und dann nützt auch das
-Wartungsfenster nichts.
+Der Umstieg auf X11 war bis Plasma 6.7 die Alternative
+(`plasma-x11-session`, von 0.3.3 bis 0.6.3 im Reparaturvorrat). Seit
+Plasma 6.8 gibt es das Paket in Arch nicht mehr; der Weg ist zu.
+**Aus der Ferne wurde er ohnehin nie gemacht:** kommt der Rechner in
+der neuen Sitzung nicht hoch, hilft bis zur nächsten Fahrt nichts, und
+dann nützt auch das Wartungsfenster nichts.
 
 Eine KDE-Vorabfreigabe über den Berechtigungsspeicher wurde verworfen.
 Sie hinge an einer Stelle, die KDE nicht als Einstellung vorsieht —

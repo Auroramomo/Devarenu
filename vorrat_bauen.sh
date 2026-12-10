@@ -205,17 +205,11 @@ blau "Systempakete"
 # Systempakete werden uebersprungen". Damit fehlte dnsmasq, also genau
 # das Paket, ohne das sich das Saalnetz vor Ort nicht einrichten laesst.
 SYSTEMPAKETE_APT="dnsmasq dnsmasq-base"
-# plasma-x11-session liegt mit im Vorrat, ohne dass es jemand
-# benutzt. Der Grund: unter Wayland fragt KDE nach jedem Neustart
-# wieder, welcher Bildschirm freigegeben wird -- auch wenn RustDesk
-# einen Wiederherstellungsschluessel gespeichert hat. Wer den
-# Rechner deshalb einmal auf X11 stellen muss, braucht dieses Paket,
-# und vor Ort gibt es keine Leitung, ueber die es nachkommen
-# koennte. Ein paar Megabyte gegen eine Fahrt.
-#
-# Umgestellt wird deshalb NICHT aus der Ferne: kommt der Rechner in
-# der neuen Sitzung nicht hoch, hilft bis zur naechsten Fahrt nichts.
-SYSTEMPAKETE_PACMAN="dnsmasq plasma-x11-session"
+# Bis 0.6.3 lag hier auch plasma-x11-session, als Rueckweg auf X11 fuer
+# die Fernwartung. Seit Plasma 6.8 gibt es das Paket in Arch nicht
+# mehr; pacman -Sw scheiterte daran, und mit ihm der ganze Vorrat --
+# auch dnsmasq. (0.6.4)
+SYSTEMPAKETE_PACMAN="dnsmasq"
 if command -v pacman >/dev/null && ! command -v apt-get >/dev/null; then
   # pacman -Sw laedt in einen Zwischenspeicher, ohne zu installieren.
   # --cachedir zeigt in den Vorrat; ohne das landet es unter
@@ -241,7 +235,12 @@ if command -v pacman >/dev/null && ! command -v apt-get >/dev/null; then
     fi
   else
     fehl "pacman konnte die Systempakete nicht holen."
-    info "Erst die Paketlisten auffrischen:  sudo pacman -Sy"
+    # Nie "pacman -Sy" allein: neue Paketlisten zu alten Paketen sind
+    # ein halbes Update, und das naechste -S zieht Bibliotheken nach,
+    # die der Rest des Systems nicht kennt. Auf Arch geht nur beides
+    # zusammen. (0.6.4)
+    info "Erst das System ganz aktualisieren:  sudo pacman -Syu"
+    info "danach diesen Lauf wiederholen."
     exit 1
   fi
 elif ! command -v apt-get >/dev/null; then
