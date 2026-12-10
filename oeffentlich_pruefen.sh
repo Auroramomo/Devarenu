@@ -59,6 +59,13 @@ AUSNAHMEN=(
   # Platzhalter in einer Aufrufzeile. "name" ist nicht der Name eines
   # Menschen, sondern die Stelle, an der einer stehen wird.
   "werkzeuge/stick_bauen.sh:/run/media/name/STICK"
+
+  # Ein Datum, kein Netz: der Eintrag zu 0.6.3 traegt den 10.12.2026.
+  # Das Muster fuer 10.x unter "Netzadressen" ist zu weit und haelt ein
+  # Datum wie 10.10., 10.11. oder 10.12. fuer eine private Adresse. Es
+  # wird spaeter repariert; bis dahin diese beiden Zeilen.
+  "doku/AENDERUNGEN.md:10.12.2026"
+  "doku/VERSIONEN.md:10.12.2026"
 )
 
 ausgenommen() {   # $1 = Datei, $2 = Fundtext
