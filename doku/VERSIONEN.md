@@ -4,6 +4,11 @@ Was sich für Gemeinde und Pult geändert hat. Ausführlich:
 `AENDERUNGEN.md`. Hier stehen nur die letzten Fassungen — ältere
 fallen heraus, damit dies ein Blatt bleibt.
 
+**0.6.3 — 10.12.2026**
+
+- **Für die Gemeinde ändert sich nichts; der Bericht nach einem Update
+  sagt jetzt auch, ob der Ton ankommt.**
+
 **0.6.2 — 07.12.2026**
 
 - **Fehlt in einer Übersetzung ein Satz, wird der Abschnitt einmal neu

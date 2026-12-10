@@ -6,6 +6,43 @@ können, was seither dazugekommen ist.
 
 ---
 
+## 0.6.3 — Der Bericht nach dem Update sagt, ob der Ton ankommt
+
+*10.12.2026. Anlass: in Rostock kam das Signal am Rechner an, aber der
+Pegel am Pult sprang nur alle paar Sekunden auf einen neuen Wert und
+blieb dann stehen; es wurde kein Ton verarbeitet.*
+
+**Für die Gemeinde ändert sich nichts; der Bericht nach einem Update
+sagt jetzt auch, ob der Ton ankommt.** Nur Diagnose, am Tonweg ist
+nichts geändert.
+
+`systembericht.sh` hat einen neuen Abschnitt „== Ton“, nach dem Warten
+auf die Startkette:
+
+- **Tonstrom:** sechsmal im Abstand von 5 s `/api/zustand` und
+  `/api/pegel`, davon nur das Alter des letzten Tonblocks, die Lage der
+  Tonquelle, „live“, Pegel und Spitze. In der Kurzfassung eine Zeile
+  „Ton:“ — etwa „Bloecke kommen“, „stockt“ oder „letzter Block vor
+  N s, haengt“, dazu, ob der Aufseher die Tonquelle neu geöffnet hat.
+- **Gewähltes Gerät** aus `zustand.json`: nur Name und Kanal. Die
+  Abtastrate steht dort nicht; der Server wählt sie beim Öffnen
+  („Mikrofon offen“ im Journal).
+- **Was das System sieht:** `/proc/asound/cards`, offene
+  Aufnahmekanäle, `arecord -l`, `lsusb`, USB-Audiogeräte aus `/sys`.
+  PipeWire wird nicht gefragt: der Bericht läuft als root ohne
+  Benutzersitzung.
+- **Journal, 24 Stunden:** vom Dienst die Zeilen zum Ton, ohne jede
+  Zeile, die einen Abschnitt zeigt; vom Kernel snd, Frequenz, USB-Abriss
+  und xhci-Fehler.
+
+Kein Passwort, keine WLAN-Daten, kein ntfy-Thema, kein Predigttext.
+Wird der Bericht zu lang, sind es bis zu drei Meldungen, die
+Kurzfassung bleibt oben in der ersten. Die Tonprobe dauert höchstens
+30 s; die Zeitgrenze in `aktualisierung.sh` steigt darum von 160 auf
+190 s.
+
+---
+
 ## 0.6.2 — Fehlende Sätze, und ein Update, das sagt, was fehlt
 
 *07.12.2026. Anlass: im Gottesdienst kam „Ich hab euch lieb! Ihr seid
