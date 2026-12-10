@@ -10,7 +10,11 @@
 #    so heisst, dass nichts aus zustand.json, netz.json, meldung.json
 #    hinausgeht, und dass auf dem Stick-Weg nicht auf Netz gewartet wird.
 #    Seit 0.6.2: dass er auf die Startkette wartet, hoechstens 60 s
-#    (A7 bis A9), und nur echte oom-Ereignisse zaehlt (A1).
+#    (A7 bis A9), und nur echte oom-Ereignisse zaehlt (A1). Seit 0.6.3
+#    der Ton (A10 bis A14): Strom laeuft, haengt, stockt, /api/zustand
+#    antwortet nicht, Programme fehlen -- und dass weder eine
+#    Abschnittszeile aus dem Journal noch etwas anderes aus zustand.json
+#    als Geraet und Kanal hinausgeht.
 # B. Das ganze Update von v0.6.0 auf diesen Stand, ueber den Kern von
 #    v0.6.0 wie im Wartungsfenster (DEVARENU_UEBER_FENSTER=1): der
 #    Bericht geht hinaus, die Zeile "Übersetzung: ..." bleibt die letzte
@@ -21,16 +25,17 @@
 #
 # WAS ECHT IST UND WAS NICHT
 #
-# Echt: systembericht.sh, meldung.sh, startkette.py, aktualisieren.sh
-# aus v0.6.0, aktualisierung.sh und gesundheit.sh dieses Stands. Wie in
-# update_handlauf_test.sh sind sudo, systemctl, curl, nvidia-smi
-# Attrappen, dazu hier journalctl, free, swapon und der ntfy-Aufruf von
-# meldung.sh (DEVARENU_CURL). tee schreibt zusaetzlich mit, was
-# aktualisierung.sh ausgibt -- der Kern wirft seinen Mitschnitt weg.
-# Hinaus geht nichts.
+# Echt: systembericht.sh, meldung.sh, startkette.py, zustand.py,
+# aktualisieren.sh aus v0.6.0, aktualisierung.sh und gesundheit.sh
+# dieses Stands. Wie in update_handlauf_test.sh sind sudo, systemctl,
+# curl, nvidia-smi Attrappen, dazu hier journalctl, free, swapon,
+# arecord, lsusb, /proc/asound und /sys/bus/usb (DEVARENU_ASOUND,
+# DEVARENU_USB_SYS) und der ntfy-Aufruf von meldung.sh (DEVARENU_CURL).
+# tee schreibt zusaetzlich mit, was aktualisierung.sh ausgibt -- der
+# Kern wirft seinen Mitschnitt weg. Hinaus geht nichts.
 #
 # Die Faelle "enkel" und "taub" dauern mit Absicht je etwa 90 Sekunden,
-# "haengt" etwa 160 und A9 etwa 150: die Zeitgrenzen in
+# "haengt" etwa 190 und A9 etwa 180: die Zeitgrenzen in
 # systembericht.sh und aktualisierung.sh stehen fest.
 
 set -u
@@ -84,6 +89,9 @@ printf '%s\n' \
   '    printf "%s\n" " -4 0123456789abcdef0123456789abcdef Mon 2026-11-02 08:01:12 CET Mon 2026-11-02 13:40:00 CET"' \
   '    printf "%s\n" "  0 fedcba9876543210fedcba9876543210 Sun 2026-11-15 08:30:05 CET Sun 2026-11-15 13:02:44 CET"' \
   '    exit 0 ;;' \
+  '  *" _TRANSPORT=kernel "*"24 hours ago"*|*"24 hours ago"*" _TRANSPORT=kernel "*)' \
+  '                           [ -n "$d" ] && cat "$d/ton-kern.txt" 2>/dev/null; exit 0 ;;' \
+  '  *"24 hours ago"*)        [ -n "$d" ] && cat "$d/ton-dienst.txt" 2>/dev/null; exit 0 ;;' \
   '  *" _TRANSPORT=kernel "*)   [ -n "$d" ] && cat "$d/kern.txt" 2>/dev/null; exit 0 ;;' \
   '  *" systemd-oomd.service "*) [ -n "$d" ] && cat "$d/dienste.txt" 2>/dev/null; exit 0 ;;' \
   '  *" -b "*)                 [ -n "$d" ] && cat "$d/start.txt" 2>/dev/null; exit 0 ;;' \
@@ -136,6 +144,42 @@ printf '%s\n' \
   '#!/usr/bin/env bash' \
   'exec "$STUB_TEE_ECHT" "$@" "${STUB_ROH:-/dev/null}"' > "$EIGEN/tee"
 
+# curl fuer die Tonprobe (0.6.3): /api/zustand und /api/pegel aus
+# $STUB_TON_DATEN/<art>-<wo>[-<n>].json, n zaehlt die Abfragen von
+# /api/zustand je Fall. STUB_TON: laeuft, haengt, stockt; weg (keine
+# Verbindung) oder schweigt (antwortet nie). Ohne STUB_TON und fuer
+# alles andere die gemeinsame Attrappe.
+printf '%s\n' \
+  '#!/usr/bin/env bash' \
+  'art="${STUB_TON:-}"' \
+  'case "$*" in' \
+  '  *api/zustand*) wo=zustand ;;' \
+  '  *api/pegel*)   wo=pegel ;;' \
+  '  *) exec "$STUB_GEMEINSAM/curl" "$@" ;;' \
+  'esac' \
+  '[ -n "$art" ] || exec "$STUB_GEMEINSAM/curl" "$@"' \
+  'case "$art" in weg) exit 7 ;; schweigt) exec sleep 30 ;; esac' \
+  'if [ "$wo" = zustand ]; then' \
+  '  n=$(( $(cat "$STUB_POST/ton-zahl" 2>/dev/null || echo 0) + 1 ))' \
+  '  echo "$n" > "$STUB_POST/ton-zahl"' \
+  'else' \
+  '  n="$(cat "$STUB_POST/ton-zahl" 2>/dev/null || echo 1)"' \
+  'fi' \
+  'cat "$STUB_TON_DATEN/$art-$wo-$n.json" 2>/dev/null || cat "$STUB_TON_DATEN/$art-$wo.json"' \
+  > "$EIGEN/curl"
+
+printf '%s\n' \
+  '#!/usr/bin/env bash' \
+  'printf "%s\n" "**** List of CAPTURE Hardware Devices ****"' \
+  'printf "%s\n" "card 0: USB [Scarlett 2i2 USB], device 0: USB Audio [USB Audio]"' \
+  'printf "%s\n" "  Subdevices: 0/1"' \
+  'printf "%s\n" "  Subdevice #0: subdevice #0"' > "$EIGEN/arecord"
+
+printf '%s\n' \
+  '#!/usr/bin/env bash' \
+  'printf "%s\n" "Bus 001 Device 006: ID 1235:8210 Focusrite-Novation Scarlett 2i2 3rd Gen"' \
+  'printf "%s\n" "Bus 001 Device 003: ID 046d:c31c Logitech, Inc. Keyboard K120"' > "$EIGEN/lsusb"
+
 chmod 755 "$EIGEN"/*
 export PATH="$EIGEN:$GEMEINSAM:$PATH"
 export STUB_GEMEINSAM="$GEMEINSAM" STUB_TEE_ECHT="$TEE_ECHT"
@@ -173,7 +217,76 @@ printf '%s\n' \
   'TimeoutStopSec=30' 'MemoryHigh=5G' 'MemoryMax=7G' \
   'ExecStopPost=-~/Devarenu/.venv/bin/python ~/Devarenu/dienst_ende.py' \
   > "$DATEN/devarenu.service"
-# Viel Journal: ergibt zwei Meldungen.
+# Zum Ton (0.6.3). Die Zeilen mit GEHEIM-PREDIGT zeigen einen Abschnitt
+# und duerfen nie hinaus, auch wenn "Kanal" oder "Tonstrom" darin steht.
+printf '%s\n' \
+  '2026-12-10T07:12:01+0100 gemeinde python[811]: Mikrofon offen: 48000 Hz -> 16000 Hz, Kanal L.' \
+  '2026-12-10T07:12:15+0100 gemeinde python[811]: Tonstrom tot (seit ueber 9 s kein Block), oeffne Scarlett 2i2 USB neu.' \
+  '2026-12-10T07:12:16+0100 gemeinde python[811]: Tonstrom wieder offen.' \
+  '2026-12-10T07:12:20+0100 gemeinde python[811]:   Audio: input overflow' \
+  '2026-12-10T07:13:02+0100 gemeinde python[811]: [  12] 4.2s Ton, STT 0.81s, gesamt 1.20s | GEHEIM-PREDIGT Kanal Geraet Tonquelle' \
+  '2026-12-10T07:13:05+0100 gemeinde python[811]: [   .] 2.1s Ton, sammle | GEHEIM-PREDIGT Tonstrom Mikrofon' \
+  '2026-12-10T07:13:06+0100 gemeinde python[811]: [   !] Notbremse nach 30s | GEHEIM-PREDIGT Kanal' \
+  '2026-12-10T07:13:07+0100 gemeinde python[811]: Nachricht aus dem Saal (de): GEHEIM-PREDIGT am Geraet' \
+  '2026-12-10T07:13:08+0100 gemeinde python[811]: Whisper laedt das Modell' > "$DATEN/ton-dienst.txt"
+printf '%s\n' \
+  '2026-12-10T07:11:58+0100 gemeinde kernel: usb 1-4: USB disconnect, device number 5' \
+  '2026-12-10T07:11:59+0100 gemeinde kernel: usb 1-4: new high-speed USB device number 6 using xhci_hcd' \
+  '2026-12-10T07:12:00+0100 gemeinde kernel: usb 1-4: 1:1: cannot set freq 48000 to ep 0x81' \
+  '2026-12-10T07:12:00+0100 gemeinde kernel: EXT4-fs (sda2): mounted filesystem with ordered data mode' \
+  > "$DATEN/ton-kern.txt"
+# Was ALSA und /sys zeigen (DEVARENU_ASOUND, DEVARENU_USB_SYS).
+ASOUND_ATTRAPPE="$BASIS/asound"
+mkdir -p "$ASOUND_ATTRAPPE/card0/pcm0c/sub0" "$ASOUND_ATTRAPPE/card1/pcm0c/sub0"
+printf '%s\n' \
+  ' 0 [USB            ]: USB-Audio - Scarlett 2i2 USB' \
+  '                      Focusrite Scarlett 2i2 USB at usb-0000:00:14.0-4, high speed' \
+  ' 1 [PCH            ]: HDA-Intel - HDA Intel PCH' \
+  '                      HDA Intel PCH at 0xf7f10000 irq 31' > "$ASOUND_ATTRAPPE/cards"
+printf '%s\n' 'access: RW_INTERLEAVED' 'format: S32_LE' 'subformat: STD' \
+  'channels: 2' 'rate: 48000 (48000/1)' 'period_size: 1024' 'buffer_size: 4096' \
+  > "$ASOUND_ATTRAPPE/card0/pcm0c/sub0/hw_params"
+printf '%s\n' 'state: RUNNING' 'owner_pid   : 811' > "$ASOUND_ATTRAPPE/card0/pcm0c/sub0/status"
+printf '%s\n' 'closed' > "$ASOUND_ATTRAPPE/card1/pcm0c/sub0/hw_params"
+USB_ATTRAPPE="$BASIS/usb"
+mkdir -p "$USB_ATTRAPPE/1-4" "$USB_ATTRAPPE/1-4:1.0" "$USB_ATTRAPPE/1-4:1.1" \
+         "$USB_ATTRAPPE/1-5" "$USB_ATTRAPPE/1-5:1.0"
+printf '%s\n' 'Scarlett 2i2 USB' > "$USB_ATTRAPPE/1-4/product"
+printf '%s\n' 'Focusrite' > "$USB_ATTRAPPE/1-4/manufacturer"
+printf '%s\n' 1235 > "$USB_ATTRAPPE/1-4/idVendor"
+printf '%s\n' 8210 > "$USB_ATTRAPPE/1-4/idProduct"
+printf '%s\n' 480 > "$USB_ATTRAPPE/1-4/speed"
+printf '%s\n' 01 > "$USB_ATTRAPPE/1-4:1.0/bInterfaceClass"
+printf '%s\n' 01 > "$USB_ATTRAPPE/1-4:1.1/bInterfaceClass"
+printf '%s\n' 'USB Keyboard' > "$USB_ATTRAPPE/1-5/product"
+printf '%s\n' 03 > "$USB_ATTRAPPE/1-5:1.0/bInterfaceClass"
+# Die Antworten des Servers. Mit Feldern, die NICHT hinausgehen duerfen.
+TON_DATEN="$BASIS/ton"
+mkdir -p "$TON_DATEN"
+export STUB_TON_DATEN="$TON_DATEN"
+GEHEIM_FELDER='"gemeinde": "GEHEIM-GEMEINDE", "kontakt": "GEHEIM-KONTAKT", "letzte": ["GEHEIM-PREDIGT"], "prompt": "GEHEIM-PROMPT"'
+printf '{"live": true, "audio_quelle": 0.04, "ton": null, %s}\n' "$GEHEIM_FELDER" \
+  > "$TON_DATEN/laeuft-zustand.json"
+printf '{"lage": "ruhig", "lage_text": "GEHEIM-PEGELTEXT", "jetzt": 0.0123, "spitze": 0.0456}\n' \
+  > "$TON_DATEN/laeuft-pegel.json"
+# haengt: das Alter waechst mit jeder Abfrage um 5 s, der Pegel steht.
+for n in 1 2 3 4 5 6; do
+  printf '{"live": true, "audio_quelle": %s, "ton": null, %s}\n' \
+    "$((7 + 5 * n)).3" "$GEHEIM_FELDER" > "$TON_DATEN/haengt-zustand-$n.json"
+done
+printf '{"lage": "ruhig", "jetzt": 0.0031, "spitze": 0.0031}\n' > "$TON_DATEN/haengt-pegel.json"
+# stockt: das Bild aus Rostock -- ein paar Bloecke, dann Stillstand, und
+# ab der vierten Abfrage meldet die Tonquelle "neu geoeffnet".
+n=0
+for alter in 0.1 3.8 12.5 0.2 7.0 14.9; do
+  n=$((n + 1))
+  ton=null
+  [ "$n" -ge 4 ] && ton='{"lage": "neu_geoeffnet", "name": "Scarlett 2i2 USB", "einzelheit": ""}'
+  printf '{"live": true, "audio_quelle": %s, "ton": %s, %s}\n' \
+    "$alter" "$ton" "$GEHEIM_FELDER" > "$TON_DATEN/stockt-zustand-$n.json"
+done
+cp "$TON_DATEN/haengt-pegel.json" "$TON_DATEN/stockt-pegel.json"
+# Viel Journal: ergibt drei Meldungen (0.6.2: zwei).
 VIEL="$BASIS/journal-viel"
 cp -r "$DATEN" "$VIEL"
 for i in $(seq 10 59); do
@@ -187,13 +300,15 @@ done
 KOPIE="$BASIS/kopie"
 mkdir -p "$KOPIE/.venv/bin" "$KOPIE/update/startkette"
 for f in systembericht.sh meldung.sh startkette.py cuda_abwarten.py \
-         entwicklung.py VERSION; do
+         entwicklung.py zustand.py config.py VERSION; do
   cp "$ECHT/$f" "$KOPIE/$f"
 done
 ln -sf "$(command -v python3)" "$KOPIE/.venv/bin/python"
 printf '{"ntfy": "%s/pruefstand-thema-GEHEIM-NTFY"}\n' "$NIRGENDS" > "$KOPIE/meldung.json"
 chmod 600 "$KOPIE/meldung.json"
-printf '{"fassung": 3, "wlan_passwort": "GEHEIM-ZUSTAND", "predigt": "GEHEIM-PREDIGT"}\n' \
+# Fassung 3: zustand.laden() legte dafuer eine Sicherung an. Der Bericht
+# darf das nicht (er laeuft als root) -- geprueft in A10.
+printf '{"fassung": 3, "geraet": 4, "geraet_name": "Scarlett 2i2 USB", "geraet_kanal": 1, "geraet_kanaele": 2, "wlan": {"ssid": "GEHEIM-SSID", "passwort": "GEHEIM-WLAN"}, "pult_passwort": "GEHEIM-HASH", "kontakt": "GEHEIM-KONTAKT", "wlan_passwort": "GEHEIM-ZUSTAND", "predigt": "GEHEIM-PREDIGT"}\n' \
   > "$KOPIE/zustand.json"
 printf '{"router": false, "schluessel": "GEHEIM-NETZ"}\n' > "$KOPIE/netz.json"
 # Die Startkette, wie sie nach einem guten Start dasteht -- fuer einen
@@ -204,6 +319,9 @@ for s in karte-llama:karte llama:llama whisper:whisper; do
 done
 printf 'Datei steht nur da\n' > "$KOPIE/devarenu-llama.service"
 
+# Die Tonprobe laeuft hier ohne Abstand (DEVARENU_TON_ABSTAND=0) und
+# findet laufenden Ton, wenn der Fall nichts anderes sagt. Den vollen
+# Abstand von 5 s rechnet A9 nach.
 bericht() {  # $1 Fall, $2 Journaldaten, dann Umgebung -> Ausgabe in $BASIS/a-$1.*
   local fall="$1" daten="$2"; shift 2
   rm -rf "$BASIS/post-$fall"; mkdir -p "$BASIS/post-$fall"
@@ -211,10 +329,18 @@ bericht() {  # $1 Fall, $2 Journaldaten, dann Umgebung -> Ausgabe in $BASIS/a-$1
   ( cd "$KOPIE" && env STUB_BERICHT="$daten" STUB_POST="$BASIS/post-$fall" \
       DEVARENU_CURL="$EIGEN/ntfy_curl" DEVARENU_UNIT_ORDNER="$KOPIE" \
       DEV_VERSION="$NEU" DEV_HIER=0.6.0 DEV_REF="refs/online/v$NEU" \
+      DEVARENU_TON_ABSTAND=0 STUB_TON=laeuft \
+      DEVARENU_ASOUND="$ASOUND_ATTRAPPE" DEVARENU_USB_SYS="$USB_ATTRAPPE" \
       "$@" bash ./systembericht.sh </dev/null ) > "$BASIS/a-$fall.aus" 2>&1
   echo "$?" > "$BASIS/a-$fall.rc"
   echo $((SECONDS - beginn)) > "$BASIS/a-$fall.dauer"
   farblos "$BASIS/a-$fall.aus" > "$BASIS/a-$fall.klar"
+  # Alle Meldungen hintereinander (0.6.3: bis zu drei). Die Attrappe
+  # schreibt jeden Text ohne Zeilenende -- daher das echo dazwischen.
+  local f
+  for f in "$BASIS/post-$fall"/[0-9]*.text; do
+    [ -f "$f" ] && { cat "$f"; echo; }
+  done > "$BASIS/post-$fall/alle.txt"
 }
 text() { cat "$BASIS/post-$1/$2.text" 2>/dev/null; }
 
@@ -222,9 +348,11 @@ titel "A1) Ein Bericht, alles gut"
 bericht gut "$DATEN"
 pruefe "Rueckgabe 0" 0 "$(cat "$BASIS/a-gut.rc")"
 pruefe "genau eine Zeile auf dem Bildschirm" 1 "$(grep -c . "$BASIS/a-gut.klar")"
-pruefe "  und die sagt geschickt" "ok    Systembericht geschickt" \
+# Drei Meldungen seit 0.6.3: Kurzfassung, Rest, Ton. Die Einzelheiten
+# stehen darum unten in alle.txt, die Kurzfassung in der ersten.
+pruefe "  und die sagt geschickt" "ok    Systembericht geschickt (3 Meldungen)" \
   "$(sed 's/^ *//' "$BASIS/a-gut.klar")"
-pruefe "eine Meldung hinausgegangen" 1 "$(cat "$BASIS/post-gut/zahl" 2>/dev/null)"
+pruefe "drei Meldungen hinausgegangen" 3 "$(cat "$BASIS/post-gut/zahl" 2>/dev/null)"
 pruefe "die Kurzfassung steht oben" \
   "Systembericht nach dem Update (0.6.0 -> $NEU, ueber das Netz)" \
   "$(text gut 1 | head -n 1)"
@@ -244,7 +372,7 @@ pruefe "  auffaellig: der oom-kill im Kernel" "ja" \
 pruefe "  auffaellig: der oom-kill beim Dienst, nur echte Ereignisse" "ja" \
   "$(ja_nein grep -q '^- Dienste: 2 Zeile(n) zu oom-Ereignissen in 14 Tagen$' "$BASIS/post-gut/1.text")"
 pruefe "  aufgelistet bleiben auch TERM und memory peak" "ja ja" \
-  "$(for w in 'status=15/TERM' 'memory peak'; do ja_nein grep -q "$w" "$BASIS/post-gut/1.text"; done | paste -sd ' ')"
+  "$(for w in 'status=15/TERM' 'memory peak'; do ja_nein grep -q "$w" "$BASIS/post-gut/alle.txt"; done | paste -sd ' ')"
 pruefe "  gewartet: 0 s (die Kette war fertig)" "0 s auf die Startkette" \
   "$(text gut 1 | sed -n 's/^Gewartet: *//p')"
 pruefe "  sonst nichts auffaellig (Startkette ok, Units vollstaendig)" 2 \
@@ -254,46 +382,53 @@ for abschnitt in "startkette.py --stand" "free -h" "swapon --show" \
                  "Kernel, 14 Tage" "devarenu, devarenu-llama, systemd-oomd, 14 Tage" \
                  "systemctl cat devarenu-llama" "systemctl cat devarenu:"; do
   pruefe "Abschnitt: $abschnitt" "ja" \
-    "$(ja_nein grep -qF "== $abschnitt" "$BASIS/post-gut/1.text")"
+    "$(ja_nein grep -qF "== $abschnitt" "$BASIS/post-gut/alle.txt")"
 done
+pruefe "  und die erste ist nur die Kurzfassung" "nein" \
+  "$(ja_nein grep -q '^== ' "$BASIS/post-gut/1.text")"
 pruefe "Startkette nach Schritt" "ja" \
-  "$(ja_nein grep -qE '^Spracherkennung \(Whisper\) +ok, 4.0 s$' "$BASIS/post-gut/1.text")"
+  "$(ja_nein grep -qE '^Spracherkennung \(Whisper\) +ok, 4.0 s$' "$BASIS/post-gut/alle.txt")"
 pruefe "die Kernel-Zeile ohne USB, ohne Rechnernamen" \
   "2026-11-12T09:14:03+0100 kernel: Out of memory: Killed process 4242 (python3) total-vm:23456789kB, anon-rss:9876543kB" \
-  "$(text gut 1 | grep 'Killed process 4242')"
+  "$(grep 'Killed process 4242' "$BASIS/post-gut/alle.txt")"
 pruefe "die Dienstzeilen ohne 'Aufnahme beendet'" "nein" \
-  "$(ja_nein grep -q 'Aufnahme beendet' "$BASIS/post-gut/1.text")"
+  "$(ja_nein grep -q 'Aufnahme beendet' "$BASIS/post-gut/alle.txt")"
 pruefe "die Startkette ohne die Pult-Zeile" "nein" \
-  "$(ja_nein grep -q 'Pult unter' "$BASIS/post-gut/1.text")"
+  "$(ja_nein grep -q 'Pult unter' "$BASIS/post-gut/alle.txt")"
 pruefe "Unit-Zeilen: nur die genannten, kein Kommentar" \
   "ExecStart=/opt/devarenu-llama/llama-server -m /opt/m.gguf --port 8081 --cache-ram 0|MemoryHigh=9G|MemoryMax=10G" \
-  "$(text gut 1 | grep -E '^(ExecStart=|Memory)' | grep -v 7G | grep -v 5G | paste -sd '|')"
+  "$(grep -E '^(ExecStart=|Memory)' "$BASIS/post-gut/alle.txt" | grep -v 7G | grep -v 5G | paste -sd '|')"
 pruefe "aus devarenu.service nicht die WLAN-Zeile" "nein" \
-  "$(ja_nein grep -q 'DEVARENU_WLAN' "$BASIS/post-gut/1.text")"
+  "$(ja_nein grep -q 'DEVARENU_WLAN' "$BASIS/post-gut/alle.txt")"
 pruefe "nichts aus zustand.json, netz.json, meldung.json" "" \
   "$(cat "$BASIS"/post-gut/*.text "$BASIS"/post-gut/*.kopf | grep -o 'GEHEIM-[A-Z]*' | sort -u | paste -sd ' ')"
 pruefe "kein festes Datum in systembericht.sh" "" \
   "$(grep -v '^ *#' "$ECHT/systembericht.sh" | grep -oE '20[0-9]{2}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}\.[0-9]{1,2}\.20[0-9]{2}' | paste -sd ' ')"
-pruefe "die Meldung ist unter 4096 Bytes" "ja" \
-  "$([ "$(wc -c < "$BASIS/post-gut/1.text")" -le 4096 ] && echo ja || echo nein)"
-pruefe "Betreff" "Title: Devarenu $(hostname): Systembericht $NEU" \
+pruefe "jede Meldung ist unter 4096 Bytes" "ja ja ja" \
+  "$(for n in 1 2 3; do [ "$(wc -c < "$BASIS/post-gut/$n.text")" -le 4096 ] && echo ja || echo nein; done | paste -sd ' ')"
+pruefe "Betreff" "Title: Devarenu $(hostname): Systembericht $NEU (1/3)" \
   "$(grep '^Title:' "$BASIS/post-gut/1.kopf")"
+pruefe "  die dritte ist der Ton" "== Ton: Tonstrom, 6 Abfragen im Abstand von 0 s (/api/zustand, /api/pegel)" \
+  "$(text gut 3 | head -n 1)"
 
-titel "A2) Viel Journal: zwei Meldungen, Kurzfassung zuerst"
+titel "A2) Viel Journal: drei Meldungen, Kurzfassung zuerst (0.6.2: zwei)"
 bericht viel "$VIEL"
 pruefe "Rueckgabe 0" 0 "$(cat "$BASIS/a-viel.rc")"
-pruefe "die Zeile" "ok    Systembericht geschickt (2 Meldungen)" \
+pruefe "die Zeile" "ok    Systembericht geschickt (3 Meldungen)" \
   "$(sed 's/^ *//' "$BASIS/a-viel.klar")"
-pruefe "zwei Meldungen" 2 "$(cat "$BASIS/post-viel/zahl" 2>/dev/null)"
+pruefe "drei Meldungen" 3 "$(cat "$BASIS/post-viel/zahl" 2>/dev/null)"
 pruefe "die erste ist die Kurzfassung" "Systembericht nach dem Update (0.6.0 -> $NEU, ueber das Netz)" \
   "$(text viel 1 | head -n 1)"
 pruefe "  und nur sie" "nein" "$(ja_nein grep -q '^== ' "$BASIS/post-viel/1.text")"
 pruefe "die zweite beginnt mit der Startkette" "== startkette.py --stand" \
   "$(text viel 2 | head -n 1)"
-pruefe "die Betreffe (1/2) und (2/2)" "(1/2) (2/2)" \
-  "$(grep -ho '([12]/2)$' "$BASIS/post-viel/1.kopf" "$BASIS/post-viel/2.kopf" | paste -sd ' ')"
-pruefe "beide unter 4096 Bytes" "ja ja" \
-  "$(for n in 1 2; do [ "$(wc -c < "$BASIS/post-viel/$n.text")" -le 4096 ] && echo ja || echo nein; done | paste -sd ' ')"
+pruefe "  und hat keinen Ton" "nein" "$(ja_nein grep -q '^== Ton' "$BASIS/post-viel/2.text")"
+pruefe "die dritte ist der Ton" "== Ton: Tonstrom, 6 Abfragen im Abstand von 0 s (/api/zustand, /api/pegel)" \
+  "$(text viel 3 | head -n 1)"
+pruefe "die Betreffe (1/3), (2/3), (3/3)" "(1/3) (2/3) (3/3)" \
+  "$(grep -ho '([123]/3)$' "$BASIS/post-viel/1.kopf" "$BASIS/post-viel/2.kopf" "$BASIS/post-viel/3.kopf" | paste -sd ' ')"
+pruefe "alle unter 4096 Bytes" "ja ja ja" \
+  "$(for n in 1 2 3; do [ "$(wc -c < "$BASIS/post-viel/$n.text")" -le 4096 ] && echo ja || echo nein; done | paste -sd ' ')"
 KERN_KOPF="$(text viel 2 | grep '^== Kernel')"
 pruefe "aus dem Kernel weniger Zeilen, und das steht dabei" "ja" \
   "$(printf '%s' "$KERN_KOPF" | grep -qE '\(letzte [0-9]+ von 52\)$' && echo ja || echo "nein ($KERN_KOPF)")"
@@ -369,12 +504,12 @@ NACHZUEGLER=$!
 bericht warten "$DATEN"
 wait "$NACHZUEGLER" 2>/dev/null
 GEW="$(text warten 1 | sed -nE 's/^Gewartet: *([0-9]+) s auf die Startkette$/\1/p')"
-pruefe "Rueckgabe 0, eine Zeile, geschickt" "0 ok    Systembericht geschickt" \
+pruefe "Rueckgabe 0, eine Zeile, geschickt" "0 ok    Systembericht geschickt (3 Meldungen)" \
   "$(cat "$BASIS/a-warten.rc") $(sed 's/^ *//' "$BASIS/a-warten.klar")"
 pruefe "gewartet, bis Whisper fertig war (4 bis 12 s)" "ja" \
   "$([ -n "$GEW" ] && [ "$GEW" -ge 4 ] && [ "$GEW" -le 12 ] && echo ja || echo "nein (${GEW:-?})")"
 pruefe "im Bericht steht Whisper fertig, nicht mitten im Laden" "ja" \
-  "$(ja_nein grep -qE '^Spracherkennung \(Whisper\) +ok, 4.0 s$' "$BASIS/post-warten/1.text")"
+  "$(ja_nein grep -qE '^Spracherkennung \(Whisper\) +ok, 4.0 s$' "$BASIS/post-warten/alle.txt")"
 pruefe "nichts zur Startkette auffaellig" "nein" \
   "$(ja_nein grep -q '^- Startkette' "$BASIS/post-warten/1.text")"
 
@@ -382,7 +517,7 @@ titel "A8) Die Startkette wird nicht fertig: hoechstens so lange, dann sagen"
 whisper_stand laeuft
 bericht nicht-fertig "$DATEN" DEVARENU_BERICHT_WARTEN=4
 GEW="$(text nicht-fertig 1 | sed -nE 's/^Gewartet: *([0-9]+) s auf die Startkette$/\1/p')"
-pruefe "Rueckgabe 0, eine Zeile, geschickt" "0 ok    Systembericht geschickt" \
+pruefe "Rueckgabe 0, eine Zeile, geschickt" "0 ok    Systembericht geschickt (3 Meldungen)" \
   "$(cat "$BASIS/a-nicht-fertig.rc") $(sed 's/^ *//' "$BASIS/a-nicht-fertig.klar")"
 pruefe "nicht laenger als die Grenze gewartet (4 bis 6 s)" "ja" \
   "$([ -n "$GEW" ] && [ "$GEW" -ge 4 ] && [ "$GEW" -le 6 ] && echo ja || echo "nein (${GEW:-?})")"
@@ -391,25 +526,130 @@ pruefe "auffaellig: noch nicht fertig, mit der Zeit" "ja" \
 pruefe "  und welcher Schritt" "ja" \
   "$(ja_nein grep -qE '^- Startkette: Spracherkennung \(Whisper\) laeuft' "$BASIS/post-nicht-fertig/1.text")"
 
-titel "A9) Schlechtester Fall: 60 s gewartet, meldung.sh ueberhoert SIGTERM"
-# Die Rechnung hinter den 160 s in aktualisierung.sh: 60 s Warten, dann
-# senden() bis FRIST (85 s nach dem Warten), dann 5 s bis SIGKILL.
+titel "A9) Schlechtester Fall: 60 s gewartet, 30 s Tonprobe ohne Antwort, meldung.sh ueberhoert SIGTERM"
+# Die Rechnung hinter den 190 s in aktualisierung.sh: 60 s Warten, 30 s
+# Tonprobe (0.6.3; sechs Abfragen im Abstand von 5 s, keine antwortet),
+# dann senden() bis FRIST (85 s nach der Probe), dann 5 s bis SIGKILL.
+# Die Kurzfassung geht durch, die naechste Meldung haengt: so reicht
+# senden() bis FRIST, auch wenn es mehrere Meldungen sind.
 cp "$KOPIE/meldung.sh" "$BASIS/meldung-a9-echt.sh"
 printf '%s\n' '#!/usr/bin/env bash' \
   "# Attrappe (systembericht_test.sh A9): taub beim Systembericht" \
+  'case "${1:-}" in *"(1/"*) exit 0 ;; esac' \
   "trap '' TERM; sleep 603; exit 0" > "$KOPIE/meldung.sh"
-bericht schlimm "$DATEN"
+bericht schlimm "$DATEN" DEVARENU_TON_ABSTAND=5 STUB_TON=schweigt
 cp "$BASIS/meldung-a9-echt.sh" "$KOPIE/meldung.sh"
 whisper_stand ok
 D9="$(cat "$BASIS/a-schlimm.dauer")"
 pruefe "Rueckgabe 0" 0 "$(cat "$BASIS/a-schlimm.rc")"
-pruefe "die Zeile" "!     Systembericht nicht geschickt: meldung.sh kam nicht in der Zeitgrenze durch" \
+pruefe "die Zeile" "!     Systembericht zum Teil nicht geschickt: Kurzfassung ja, Einzelheiten meldung.sh kam nicht in der Zeitgrenze durch" \
   "$(sed 's/^ *//' "$BASIS/a-schlimm.klar")"
-pruefe "fertig binnen 155 s, unter den 160 von aktualisierung.sh" "ja" \
-  "$([ "$D9" -ge 140 ] && [ "$D9" -le 155 ] && echo ja || echo "nein ($D9 s)")"
+pruefe "fertig binnen 185 s, unter den 190 von aktualisierung.sh" "ja" \
+  "$([ "$D9" -ge 170 ] && [ "$D9" -le 185 ] && echo ja || echo "nein ($D9 s)")"
 pruefe "kein sleep 603 bleibt zurueck (timeout -k 5)" "nein" \
   "$(ja_nein pgrep -f 'sleep 603' -u "$UID")"
 pkill -KILL -f 'sleep 603' -u "$UID" 2>/dev/null || true
+
+# ---------------------------------------------------- Ton (0.6.3)
+alle_texte() { cat "$BASIS/post-$1/alle.txt" 2>/dev/null; }
+ton_kurz() { text "$1" 1 | sed -n 's/^Ton: *//p'; }
+alle_hat() {  # $1 Fall, $2 Muster (grep -E) -> ja/nein
+  if alle_texte "$1" | grep -qE -- "$2"; then echo ja; else echo nein; fi
+}
+geschickt_eine_zeile() {  # $1 Fall -> "Rueckgabe Zeilen ok|nicht"
+  printf '%s %s %s' "$(cat "$BASIS/a-$1.rc")" "$(grep -c . "$BASIS/a-$1.klar")" \
+    "$(grep -q '^ *ok    Systembericht geschickt' "$BASIS/a-$1.klar" && echo ok || echo nicht)"
+}
+
+titel "A10) Ton laeuft: Bloecke kommen"
+rm -f "$KOPIE"/zustand.json.vor-*
+bericht ton-laeuft "$DATEN"
+pruefe "Rueckgabe 0, eine Zeile, geschickt" "0 1 ok" "$(geschickt_eine_zeile ton-laeuft)"
+pruefe "die Kurzfassung steht oben in der ersten" \
+  "Systembericht nach dem Update (0.6.0 -> $NEU, ueber das Netz)" "$(text ton-laeuft 1 | head -n 1)"
+pruefe "  mit der Zeile zum Ton" "Bloecke kommen (6 Abfragen, hoechstens 0.0 s alt)" \
+  "$(ton_kurz ton-laeuft)"
+pruefe "sechs Abfragen, nur die Felder zum Ton" 6 \
+  "$(alle_texte ton-laeuft | grep -c '^+0 s: letzter Block vor 0.0 s, Tonquelle -, live ja, Pegel 0.0123, Spitze 0.0456$')"
+for abschnitt in "Ton: Tonstrom, 6 Abfragen im Abstand von 0 s" "Ton: gewaehltes Geraet" \
+                 "Ton: was das System sieht" "Ton: devarenu, 24 Stunden" "Ton: Kernel, 24 Stunden"; do
+  pruefe "Abschnitt: $abschnitt" "ja" "$(alle_hat ton-laeuft "^== $abschnitt")"
+done
+pruefe "aus zustand.json Geraet und Kanal" \
+  "Geraet:     Scarlett 2i2 USB|Kanal:      R (Kanal 2 von 2)" \
+  "$(alle_texte ton-laeuft | grep -E '^(Geraet|Kanal): ' | paste -sd '|')"
+pruefe "  und keine Sicherung zustand.json.vor-3 (laden() wurde nicht gerufen)" "nein" \
+  "$(ja_nein test -e "$KOPIE/zustand.json.vor-3")"
+pruefe "der offene Aufnahmekanal mit Zustand und Format" \
+  "card0/pcm0c/sub0: state RUNNING, format S32_LE, channels 2, rate 48000 (48000/1), period_size 1024, buffer_size 4096" \
+  "$(alle_texte ton-laeuft | grep '^card0/pcm0c')"
+pruefe "  der geschlossene nicht" "nein" "$(alle_hat ton-laeuft '^card1/pcm0c')"
+pruefe "/proc/asound/cards, arecord -l (ohne 'Subdevice #'), lsusb" "ja ja nein ja" \
+  "$(alle_hat ton-laeuft 'USB-Audio - Scarlett 2i2 USB$') $(alle_hat ton-laeuft '^card 0: USB \[Scarlett') $(alle_hat ton-laeuft 'Subdevice #') $(alle_hat ton-laeuft 'ID 1235:8210 Focusrite-Novation')"
+pruefe "USB-Audio laut /sys, ohne die Tastatur" \
+  "1-4 1235:8210 Focusrite Scarlett 2i2 USB (480 Mbit/s)|nein" \
+  "$(alle_texte ton-laeuft | grep '^1-4 ')|$(alle_hat ton-laeuft 'USB Keyboard')"
+pruefe "PipeWire: nicht abgefragt, und warum" "ja" \
+  "$(alle_hat ton-laeuft '^-- PipeWire/pactl: nicht abgefragt\. Der Bericht laeuft als root ohne$')"
+pruefe "Journal: die Zeilen zum Ton" "ja ja ja ja" \
+  "$(for w in 'Mikrofon offen: 48000 Hz' 'Tonstrom tot \(seit' 'Tonstrom wieder offen' 'Audio: input overflow'; do alle_hat ton-laeuft "$w"; done | paste -sd ' ')"
+pruefe "Journal: keine Abschnittszeile, kein Predigttext, keine Zuschrift" "" \
+  "$(alle_texte ton-laeuft | grep -oE 'GEHEIM-PREDIGT|sammle|STT [0-9]|Notbremse|Nachricht aus dem Saal' | sort -u | paste -sd ' ')"
+pruefe "  und nichts, was nicht zum Ton gehoert" "nein" "$(alle_hat ton-laeuft 'Whisper laedt')"
+pruefe "Kernel: Abriss und Frequenz ja, anderes nein" "ja ja nein nein" \
+  "$(alle_hat ton-laeuft 'kernel: usb 1-4: USB disconnect') $(alle_hat ton-laeuft 'cannot set freq 48000') $(alle_hat ton-laeuft 'EXT4-fs') $(alle_hat ton-laeuft 'new high-speed USB device number 6')"
+pruefe "nichts aus zustand.json sonst, nichts sonst aus der Serverantwort" "" \
+  "$(cat "$BASIS"/post-ton-laeuft/*.text "$BASIS"/post-ton-laeuft/*.kopf | grep -o 'GEHEIM-[A-Z]*' | sort -u | paste -sd ' ')"
+pruefe "jede Meldung unter 4096 Bytes" "" \
+  "$(for f in "$BASIS"/post-ton-laeuft/*.text; do [ "$(wc -c < "$f")" -le 4096 ] || echo "${f##*/}"; done)"
+
+titel "A11) Ton haengt: das Alter waechst"
+bericht ton-haengt "$DATEN" STUB_TON=haengt
+pruefe "Rueckgabe 0, eine Zeile, geschickt" "0 1 ok" "$(geschickt_eine_zeile ton-haengt)"
+pruefe "in der Kurzfassung" "letzter Block vor 37.3 s, haengt" "$(ton_kurz ton-haengt)"
+pruefe "die sechs Abfragen, das Alter waechst" "12.3 17.3 22.3 27.3 32.3 37.3" \
+  "$(alle_texte ton-haengt | sed -nE 's/^\+[0-9]+ s: letzter Block vor ([0-9.]+) s,.*/\1/p' | paste -sd ' ')"
+pruefe "  der Pegel steht" 6 "$(alle_texte ton-haengt | grep -c 'Pegel 0.0031, Spitze 0.0031$')"
+
+titel "A12) Ton stockt: das Bild aus Rostock"
+bericht ton-stockt "$DATEN" STUB_TON=stockt
+pruefe "Rueckgabe 0, eine Zeile, geschickt" "0 1 ok" "$(geschickt_eine_zeile ton-stockt)"
+pruefe "in der Kurzfassung" \
+  "stockt, 2 von 6 Abfragen ohne Block seit ueber 10 s (bis 14.9 s); Aufseher hat neu geoeffnet" \
+  "$(ton_kurz ton-stockt)"
+pruefe "die Lage der Tonquelle in den Abfragen" 3 \
+  "$(alle_texte ton-stockt | grep -c 'Tonquelle neu_geoeffnet, Geraet Scarlett 2i2 USB, live ja')"
+
+titel "A13) /api/zustand antwortet nicht"
+bericht ton-weg "$DATEN" STUB_TON=weg
+pruefe "Rueckgabe 0, eine Zeile, geschickt" "0 1 ok" "$(geschickt_eine_zeile ton-weg)"
+pruefe "in der Kurzfassung" "unbekannt, /api/zustand antwortete nicht (6 Versuche)" \
+  "$(ton_kurz ton-weg)"
+pruefe "sechsmal 'keine Antwort'" 6 "$(alle_texte ton-weg | grep -c '^+0 s: keine Antwort$')"
+pruefe "der Rest des Abschnitts steht trotzdem da" "ja ja" \
+  "$(alle_hat ton-weg '^Geraet:     Scarlett') $(alle_hat ton-weg 'Tonstrom wieder offen')"
+
+titel "A14) Programme fehlen: curl, arecord, lsusb, journalctl"
+OHNE="$BASIS/ohne"
+mkdir -p "$OHNE/bin" "$OHNE/eigen" "$OHNE/gemeinsam"
+ln -s /usr/bin/* "$OHNE/bin/" 2>/dev/null
+ln -s "$EIGEN"/* "$OHNE/eigen/"
+ln -s "$GEMEINSAM"/* "$OHNE/gemeinsam/"
+for p in curl arecord lsusb journalctl; do rm -f "$OHNE/bin/$p" "$OHNE/eigen/$p" "$OHNE/gemeinsam/$p"; done
+bericht ton-ohne "$DATEN" PATH="$OHNE/eigen:$OHNE/gemeinsam:$OHNE/bin"
+pruefe "Rueckgabe 0, eine Zeile, geschickt" "0 1 ok" "$(geschickt_eine_zeile ton-ohne)"
+pruefe "in der Kurzfassung" "unbekannt, curl fehlt" "$(ton_kurz ton-ohne)"
+pruefe "je eine Zeile 'fehlt'" "ja ja ja" \
+  "$(alle_hat ton-ohne '^fehlt: curl$') $(alle_hat ton-ohne '^fehlt: arecord$') $(alle_hat ton-ohne '^fehlt: journalctl$')"
+pruefe "ohne lsusb: die Namen aus /sys" "ja ja ja" \
+  "$(alle_hat ton-ohne '^-- USB \(fehlt: lsusb') $(alle_hat ton-ohne '^1-4 Scarlett 2i2 USB$') $(alle_hat ton-ohne '^1-5 USB Keyboard$')"
+pruefe "  und weiter: Geraet, ALSA, USB-Audio" "ja ja ja" \
+  "$(alle_hat ton-ohne '^Geraet:     Scarlett') $(alle_hat ton-ohne '^card0/pcm0c/sub0: state RUNNING') $(alle_hat ton-ohne '^1-4 1235:8210 ')"
+pruefe "ohne Warten (unter 10 s)" "ja" \
+  "$([ "$(cat "$BASIS/a-ton-ohne.dauer")" -lt 10 ] && echo ja || echo nein)"
+
+pruefe "A1 bis A14: kein GEHEIM- in irgendeiner Meldung" "" \
+  "$(cat "$BASIS"/post-*/*.text "$BASIS"/post-*/*.kopf 2>/dev/null | grep -o 'GEHEIM-[A-Z]*' | sort -u | paste -sd ' ')"
 
 # ======================================== B) das ganze Update von v0.6.0
 titel "B0) Vorbedingungen"
@@ -561,6 +801,8 @@ durchlauf() {
       DEVARENU_LLAMA_OPT="$BASIS/opt-$fall" \
       DEVARENU_LLAMA_URL="$NIRGENDS" \
       DEVARENU_BERICHT_WARTEN=2 \
+      DEVARENU_TON_ABSTAND=0 \
+      DEVARENU_ASOUND="$ASOUND_ATTRAPPE" DEVARENU_USB_SYS="$USB_ATTRAPPE" \
       "$@" bash ./aktualisieren.sh 2>&1 ) > "$BASIS/lauf-$fall.txt" </dev/null
   echo "$?" > "$BASIS/rc-$fall"
   echo $((SECONDS - beginn)) > "$BASIS/dauer-$fall"
@@ -626,16 +868,16 @@ pruefe "nichts Gefaelschtes, nichts von stderr" "nein" \
   "$(ja_nein grep -qaE 'GEFAELSCHT|Fehler auf stderr|NICHT_GESETZT' "$BASIS/roh-bricht.klar")"
 pruefe "sonst alles wie ohne Bericht" "ja" "$(gleich_wie_fehlt bricht)"
 
-titel "B4) systembericht.sh haengt (160 s)"
+titel "B4) systembericht.sh haengt (190 s)"
 durchlauf haengt "$BASIS/systembericht-haengt.sh"
 pruefe "Rueckgabe 0" 0 "$(cat "$BASIS/rc-haengt")"
 pruefe "die letzte Zeile ist die Uebersetzungslage" "Übersetzung: bereit über Ollama" "$(letzte haengt)"
 pruefe "sonst alles wie ohne Bericht" "ja" "$(gleich_wie_fehlt haengt)"
 # 160 s seit 0.6.2 (vorher 90): der Bericht wartet zuerst auf die
-# Startkette.
-pruefe "nach 160 s abgebrochen, nicht nach 600" "ja" \
+# Startkette. 190 s seit 0.6.3: dazu die Tonprobe.
+pruefe "nach 190 s abgebrochen, nicht nach 600" "ja" \
   "$(d="$(cat "$BASIS/dauer-haengt")"; f="$(cat "$BASIS/dauer-fehlt")"
-     [ $((d - f)) -ge 155 ] && [ $((d - f)) -lt 270 ] && echo ja || echo "nein ($f s / $d s)")"
+     [ $((d - f)) -ge 185 ] && [ $((d - f)) -lt 300 ] && echo ja || echo "nein ($f s / $d s)")"
 pruefe "kein sleep 600 bleibt zurueck" "nein" \
   "$(ja_nein pgrep -f 'sleep 600' -u "$UID")"
 
@@ -651,8 +893,9 @@ pruefe "der Bericht liegt vorgemerkt" "ja" \
   "$(ja_nein grep -q 'Systembericht' "$BASIS/rechner-scheitert/meldung-offen.txt")"
 
 # Die Dauer gegen "fehlt": hoechstens 95 s mehr. Im Durchlauf wartet
-# der Bericht nur 2 s auf die Startkette (DEVARENU_BERICHT_WARTEN); die
-# vollen 60 s rechnet A9 nach.
+# der Bericht nur 2 s auf die Startkette (DEVARENU_BERICHT_WARTEN) und
+# fragt den Ton ohne Abstand ab (DEVARENU_TON_ABSTAND); die vollen 60 s
+# und 30 s rechnet A9 nach.
 binnen_95() {  # $1 Fall
   local d f
   d="$(cat "$BASIS/dauer-$1")"; f="$(cat "$BASIS/dauer-fehlt")"
@@ -706,7 +949,12 @@ if [ "$FEHLER" != 0 ]; then
 fi
 
 printf '\n--- Beispiel: der Bericht aus A1 (Attrappenwerte)\n'
-cat "$BASIS/post-gut/1.text" 2>/dev/null
+for f in "$BASIS"/post-gut/*.text; do cat "$f"; printf '\n'; done 2>/dev/null
+
+printf '\n--- Beispiel: Ton aus A12, das Bild aus Rostock (Attrappenwerte)\n'
+text ton-stockt 1 | grep '^Ton:'
+printf '\n'
+alle_texte ton-stockt | sed -n '/^== Ton: /,$p'
 printf '\n'
 
 printf '\n'

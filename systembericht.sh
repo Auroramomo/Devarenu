@@ -2,7 +2,8 @@
 # Ein Systembericht nach dem Update, einmal, ueber meldung.sh. (0.6.1)
 #
 #   aktualisierung.sh ruft es ganz am Ende auf, nach Neustart und
-#   Gesundheitscheck, mit einer Zeitgrenze von 160 s (bis 0.6.1: 90).
+#   Gesundheitscheck, mit einer Zeitgrenze von 190 s (0.6.2: 160, bis
+#   0.6.1: 90).
 #   sudo bash systembericht.sh --zeigen    nur zeigen, nichts senden
 #
 # WOZU
@@ -26,19 +27,30 @@
 # WAS HINAUSGEHT UND WAS NICHT
 #
 # Startkette, Speicher, Swap, oom-Zeilen aus dem Journal, einige Zeilen
-# zweier Units. KEIN Inhalt von zustand.json, netz.json, meldung.json,
+# zweier Units, der Ton (unten). Aus zustand.json nur Geraet und Kanal,
+# sonst KEIN Inhalt von zustand.json, netz.json, meldung.json,
 # kein Passwort, kein WLAN-Schluessel, kein Predigttext: der Server
 # schreibt keinen Predigttext ins Journal (nur Laengen und Stellen),
 # und von den Diensten gehen nur Zeilen mit oom, memory oder kill
 # hinaus, die von cuda_abwarten und der Startkette, je auf ZEILE_MAX
 # Zeichen gekuerzt.
 #
-# ZWEI MELDUNGEN, WENN ES NICHT IN EINE PASST
+# Zum Ton (0.6.3, Abschnitt "== Ton"): aus /api/zustand nur das Alter
+# von audio_quelle, die Lage der Tonquelle und "live", aus /api/pegel
+# nur Pegel und Spitze; aus zustand.json nur Geraetename und Kanal,
+# gelesen ueber zustand.py -- dort steht auch das WLAN-Passwort, und
+# das geht nie hinaus. Vom Dienst nur Zeilen zum Ton, und ausdruecklich
+# keine, die einen Abschnitt zeigen ("[ nnn]", "sammle |" und
+# dergleichen): die tragen Predigttext, wenn die Mitschrift im Protokoll
+# eingeschaltet ist.
+#
+# BIS ZU DREI MELDUNGEN, WENN ES NICHT IN EINE PASST
 #
 # ntfy nimmt bis 4096 Bytes als Text; was laenger ist, wird ein Anhang,
 # und der verfaellt nach einigen Stunden. Also: passt alles unter
-# GRENZE, eine Meldung. Sonst die Kurzfassung als erste und den Rest,
-# notfalls gekuerzt, als zweite.
+# GRENZE, eine Meldung. Sonst die Kurzfassung als erste und den Rest
+# als zweite; passt auch das nicht, der Ton als dritte, je notfalls
+# gekuerzt. Die Kurzfassung bleibt immer oben in der ersten.
 #
 # KEIN WARTEN AUF NETZ
 #
@@ -51,10 +63,15 @@
 # Nach dem Sprung von 0.5.x stand im Bericht Whisper mitten im Laden:
 # der Dienst war eben neu gestartet. Darum wird zuerst gewartet, bis
 # kein Schritt von startkette.py --stand mehr "laeuft", "neustart" oder
-# "wartet" -- hoechstens KETTE_WARTEN Sekunden. Danach erst gelten
-# SAMMELN_BIS und FRIST, gerechnet ab dem Ende des Wartens. Im
-# schlechtesten Fall 60 + 85 s, dazu 5 s fuer timeout -k: unter den
-# 160 s von aktualisierung.sh.
+# "wartet" -- hoechstens KETTE_WARTEN Sekunden.
+#
+# DANN DIE TONPROBE (0.6.3)
+#
+# Sechsmal im Abstand von 5 s /api/zustand und /api/pegel, zusammen
+# hoechstens TON_DAUER (30) Sekunden, auch wenn keine Abfrage antwortet.
+# Erst danach gelten SAMMELN_BIS und FRIST, gerechnet ab dem Ende der
+# Probe. Im schlechtesten Fall 60 + 30 + 85 s, dazu 5 s fuer timeout -k:
+# 180 s, unter den 190 s von aktualisierung.sh.
 
 set -u
 ORDNER="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -70,11 +87,24 @@ GRENZE=4000         # Bytes je Meldung
 # nur fuer den Pruefstand.
 KETTE_WARTEN="${DEVARENU_BERICHT_WARTEN:-60}"
 case "$KETTE_WARTEN" in ''|*[!0-9]*) KETTE_WARTEN=60 ;; esac
-SAMMELN_BIS=40      # Sekunden nach dem Warten: bis hier wird gesammelt ...
-FRIST=85            # ... bis hier gesendet. Beide werden unten um die
-                    # Wartezeit verschoben; aktualisierung.sh bricht bei
-                    # 160 ab.
+SAMMELN_BIS=40      # Sekunden nach Warten und Tonprobe: bis hier wird
+FRIST=85            # gesammelt, bis hier gesendet. Beide werden unten um
+                    # Wartezeit und Probe verschoben; aktualisierung.sh
+                    # bricht bei 190 ab.
 ZEILE_MAX=160
+
+# Die Tonprobe (0.6.3). DEVARENU_TON_ABSTAND nur fuer den Pruefstand.
+TON_ABFRAGEN=6
+TON_ABSTAND="${DEVARENU_TON_ABSTAND:-5}"
+case "$TON_ABSTAND" in ''|*[!0-9]*) TON_ABSTAND=5 ;; esac
+[ "$TON_ABSTAND" -gt 5 ] && TON_ABSTAND=5
+TON_DAUER=$(( (TON_ABFRAGEN - 1) * TON_ABSTAND + 5 ))   # 30 s, nie mehr
+TON_FRIST=10        # wie start.sh: "Dienst mit Ton", Block hoechstens so alt
+TON_LAUFEND=1       # ein laufender Strom liefert alle paar Hundertstel
+PORT="${DEVARENU_PORT:-8000}"
+# Wo ALSA und USB stehen. Anders nur im Pruefstand.
+ASOUND="${DEVARENU_ASOUND:-/proc/asound}"
+USB_SYS="${DEVARENU_USB_SYS:-/sys/bus/usb/devices}"
 PY="$ORDNER/.venv/bin/python"
 [ -x "$PY" ] || PY=python3
 
@@ -181,8 +211,140 @@ while :; do
   sleep 2
 done
 GEWARTET=$SECONDS
-SAMMELN_BIS=$((GEWARTET + SAMMELN_BIS))
-FRIST=$((GEWARTET + FRIST))
+
+# ------------------------------------------- Ton: laeuft der Strom? (0.6.3)
+#
+# Der Befund aus Rostock: der Pegel am Pult springt alle paar Sekunden
+# auf einen neuen Wert und bleibt dann stehen. Der Rueckruf setzt
+# audio_quelle bei jedem Block, auch bei Stille (server.py); /api/zustand
+# meldet, wie alt der letzte ist. Laufend sind das Hundertstel. Sechs
+# Abfragen ueber 25 s zeigen, ob Bloecke kommen, stocken oder ganz
+# ausbleiben -- und ob der Aufseher die Tonquelle dazwischen neu
+# geoeffnet hat.
+
+programm_da() { command -v "$1" >/dev/null 2>&1; }
+
+# Liest auf stdin die Antwort von /api/zustand (Zeile 1) und /api/pegel
+# (Zeile 2) und gibt EINE Zeile: Alter, Lage der Tonquelle, Anzeige,
+# durch Tabulatoren getrennt. Nur diese Felder -- der Rest der Antwort
+# (Gemeinde, Kontakt, die letzten Saetze) bleibt hier.
+TON_LESEN='
+import json, sys
+zeilen = sys.stdin.read().split("\n") + ["", ""]
+def lesen(i):
+    try:
+        d = json.loads(zeilen[i])
+    except Exception:
+        return None
+    return d if isinstance(d, dict) else None
+def zahl(w):
+    return isinstance(w, (int, float)) and not isinstance(w, bool)
+def kurz(w, n):
+    return " ".join(str(w).split())[:n]
+z, p = lesen(0), lesen(1)
+if z is None:
+    print("keine\t-\tkeine Antwort")
+    sys.exit(0)
+if z.get("startet"):
+    print("startet\t-\tder Server startet noch (Startanzeige)")
+    sys.exit(0)
+alter = z.get("audio_quelle")
+ton = z.get("ton") if isinstance(z.get("ton"), dict) else {}
+lage = kurz(ton.get("lage") or "-", 30)
+teile = []
+if zahl(alter):
+    a = "%.1f" % alter
+    teile.append("letzter Block vor %s s" % a)
+else:
+    a = "leer"
+    teile.append("audio_quelle leer")
+teile.append("Tonquelle " + lage)
+if ton.get("name"):
+    teile.append("Geraet " + kurz(ton["name"], 60))
+if ton.get("einzelheit"):
+    teile.append(kurz(ton["einzelheit"], 80))
+teile.append("live " + ("ja" if z.get("live") is True else "nein"))
+if p is not None and zahl(p.get("jetzt")) and zahl(p.get("spitze")):
+    teile.append("Pegel %.4f, Spitze %.4f" % (p["jetzt"], p["spitze"]))
+else:
+    teile.append("Pegel ?")
+print(a + "\t" + lage + "\t" + ", ".join(teile))
+'
+
+ton_abfragen() {  # -> je Abfrage "Sekunde<TAB>Alter<TAB>Lage<TAB>Anzeige"
+  local beginn=$SECONDS i=0 soll rest z p
+  local ende=$((SECONDS + TON_DAUER))
+  while [ "$i" -lt "$TON_ABFRAGEN" ]; do
+    soll=$((beginn + i * TON_ABSTAND))
+    [ "$SECONDS" -lt "$soll" ] && sleep $((soll - SECONDS))
+    rest=$((ende - SECONDS)); [ "$rest" -gt 2 ] && rest=2
+    [ "$rest" -lt 1 ] && break
+    z="$(timeout "$rest" curl -s -m "$rest" \
+         "http://127.0.0.1:$PORT/api/zustand" 2>/dev/null </dev/null)"
+    rest=$((ende - SECONDS)); [ "$rest" -gt 2 ] && rest=2
+    p=""
+    [ "$rest" -ge 1 ] && p="$(timeout "$rest" curl -s -m "$rest" \
+         "http://127.0.0.1:$PORT/api/pegel" 2>/dev/null </dev/null)"
+    rest=$((ende - SECONDS)); [ "$rest" -gt 2 ] && rest=2
+    [ "$rest" -lt 1 ] && rest=1
+    printf '+%d s\t' $((soll - beginn))
+    printf '%s\n%s\n' "$(printf '%s' "$z" | head -n 1)" \
+                      "$(printf '%s' "$p" | head -n 1)" \
+      | timeout "$rest" "$PY" -B -c "$TON_LESEN" 2>/dev/null \
+      || printf 'keine\t-\tnicht auszuwerten\n'
+    i=$((i + 1))
+  done
+  return 0
+}
+
+ton_urteil() {  # $1 Zeilen von ton_abfragen -> was nach "Ton:" steht
+  printf '%s\n' "$1" | awk -F'\t' -v laufend="$TON_LAUFEND" -v frist="$TON_FRIST" '
+    NF < 4 { next }
+    { n++ }
+    $2 == "keine"   { keine++; next }
+    $2 == "startet" { startet++; next }
+    $3 == "neu_geoeffnet" { neu++ }
+    $3 != "-" && $3 != "neu_geoeffnet" { lage = $3 }
+    $2 == "leer" { leer++; next }
+    { a = $2 + 0; m++; letzt = $2
+      if (m == 1 || a > max) { max = a; maxs = $2 }
+      if (a > frist) alt++
+      else if (a > laufend) stockend++ }
+    END {
+      if (n == 0) { print "nicht abgefragt"; exit }
+      if (keine == n) { printf "unbekannt, /api/zustand antwortete nicht (%d Versuche)\n", n; exit }
+      if (m == 0 && leer == 0) { print "unbekannt, der Server startet noch"; exit }
+      if (m == 0) s = "kein Block angekommen (audio_quelle leer)"
+      else if (alt == 0 && stockend == 0) s = sprintf("Bloecke kommen (%d Abfragen, hoechstens %s s alt)", m, maxs)
+      else if (alt == 0) s = sprintf("Bloecke kommen stockend (bis %s s alt, laufend waeren unter %d s)", maxs, laufend)
+      else if (alt == m) s = sprintf("letzter Block vor %s s, haengt", letzt)
+      else s = sprintf("stockt, %d von %d Abfragen ohne Block seit ueber %d s (bis %s s)", alt, m, frist, maxs)
+      if (neu) s = s "; Aufseher hat neu geoeffnet"
+      if (lage != "") s = s "; Tonquelle " lage
+      if (keine) s = s sprintf("; %d von %d ohne Antwort", keine, n)
+      print s
+    }'
+}
+
+TON_WIE="$TON_ABFRAGEN Abfragen im Abstand von $TON_ABSTAND s (/api/zustand, /api/pegel)"
+if ! programm_da curl; then
+  TON_ZEILEN=""
+  TON_ZEIGEN="fehlt: curl"
+  TON_KURZ="unbekannt, curl fehlt"
+elif ! programm_da "$PY"; then
+  TON_ZEILEN=""
+  TON_ZEIGEN="fehlt: python3"
+  TON_KURZ="unbekannt, python3 fehlt"
+else
+  TON_ZEILEN="$(ton_abfragen)"
+  TON_ZEIGEN="$(printf '%s\n' "$TON_ZEILEN" | awk -F'\t' 'NF >= 4 {print $1 ": " $4}' \
+                | saeubern)"
+  TON_KURZ="$(ton_urteil "$TON_ZEILEN")"
+fi
+GEPROBT=$SECONDS
+
+SAMMELN_BIS=$((GEPROBT + SAMMELN_BIS))
+FRIST=$((GEPROBT + FRIST))
 
 # ------------------------------------------------------------ Sammeln
 
@@ -211,6 +373,132 @@ AELTESTER="$(printf '%s\n' "$BOOTS" | head -n 1 | awk '{print $4, $5, $6}')"
 
 LLAMA_UNIT="$(unit_zeilen devarenu-llama.service 'cache-ram|ExecStartPost|Memory')"
 DIENST_UNIT="$(unit_zeilen devarenu.service 'TimeoutStopSec|ExecStopPost|Memory|STARTKETTE')"
+
+# ------------------------------------------------- Ton sammeln (0.6.3)
+
+# Das gewaehlte Geraet, NUR Name und Kanal. zustand.vorgabe() und
+# _uebernehmen() pruefen die Felder wie beim Start des Servers und
+# schreiben nichts -- anders als laden(), das bei einer aelteren
+# Fassung eine Sicherung neben die Datei legt, und hier liefe das als
+# root. -B aus demselben Grund: kein __pycache__ von root im Ordner.
+GERAET_LESEN='
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import zustand
+daten = zustand.vorgabe()
+if not zustand.DATEI.exists():
+    print("zustand.json fehlt: es gilt das Vorgabegeraet des Systems")
+    sys.exit(0)
+try:
+    roh = json.loads(zustand.DATEI.read_text(encoding="utf-8"))
+except Exception:
+    print("zustand.json ist unlesbar: es gilt das Vorgabegeraet des Systems")
+    sys.exit(0)
+if not isinstance(roh, dict):
+    print("zustand.json enthaelt kein Objekt: es gilt das Vorgabegeraet")
+    sys.exit(0)
+zustand._uebernehmen(roh, daten)
+if daten["geraet_name"]:
+    name = daten["geraet_name"]
+elif daten["geraet"] is not None:
+    name = "ohne Namen, Nummer %d" % daten["geraet"]
+else:
+    name = "Vorgabegeraet des Systems"
+print("Geraet:     " + " ".join(name.split())[:100])
+print("Kanal:      %s (Kanal %d von %d)" % (
+    zustand.kanalname(daten["geraet_kanal"], daten["geraet_kanaele"]),
+    daten["geraet_kanal"] + 1, daten["geraet_kanaele"]))
+print("Abtastrate: steht nicht in zustand.json; der Server waehlt sie "
+      "beim Oeffnen (Journal: \"Mikrofon offen\")")
+'
+if programm_da "$PY"; then
+  TON_GERAET="$(begrenzt "$PY" -B -c "$GERAET_LESEN" "$ORDNER" | saeubern)"
+else
+  TON_GERAET="fehlt: python3"
+fi
+
+offene_aufnahmen() {  # je offenem Aufnahmekanal: Zustand und Format
+  local d st
+  for d in "$ASOUND"/card*/pcm*c/sub*; do
+    [ -r "$d/hw_params" ] || continue
+    grep -q '^closed' "$d/hw_params" 2>/dev/null && continue
+    st="$(sed -nE 's/^state: *//p' "$d/status" 2>/dev/null | head -n 1)"
+    printf '%s: state %s, %s\n' "${d#"$ASOUND"/}" "${st:-?}" \
+      "$(awk -F': *' '/^(format|channels|rate|period_size|buffer_size):/ {
+           printf "%s%s %s", s, $1, $2; s = ", " }' "$d/hw_params" 2>/dev/null)"
+  done
+}
+
+usb_audio_sys() {  # USB-Geraete mit einer Audio-Schnittstelle (Klasse 01)
+  local i g gesehen=" "
+  for i in "$USB_SYS"/*:*; do
+    [ "$(cat "$i/bInterfaceClass" 2>/dev/null)" = 01 ] || continue
+    g="${i%:*}"
+    case "$gesehen" in *" ${g##*/} "*) continue ;; esac
+    gesehen="$gesehen${g##*/} "
+    printf '%s %s:%s %s %s (%s Mbit/s)\n' "${g##*/}" \
+      "$(cat "$g/idVendor" 2>/dev/null)" "$(cat "$g/idProduct" 2>/dev/null)" \
+      "$(cat "$g/manufacturer" 2>/dev/null)" "$(cat "$g/product" 2>/dev/null)" \
+      "$(cat "$g/speed" 2>/dev/null)"
+  done
+}
+
+usb_sys_liste() {  # ohne lsusb: jedes USB-Geraet mit seinem Namen
+  local g
+  for g in "$USB_SYS"/*; do
+    [ -r "$g/product" ] || continue
+    printf '%s %s\n' "${g##*/}" "$(cat "$g/product" 2>/dev/null)"
+  done
+}
+
+TON_SYSTEM="$(
+  echo "-- /proc/asound/cards"
+  if [ -r "$ASOUND/cards" ]; then
+    oder_leer "$(begrenzt cat "$ASOUND/cards" | saeubern)" "keine Karte"
+  else
+    echo "fehlt: /proc/asound/cards (kein ALSA im Kern?)"
+  fi
+  echo "-- offene Aufnahmekanaele (/proc/asound/card*/pcm*c/sub*)"
+  oder_leer "$(offene_aufnahmen | saeubern)" "keiner offen"
+  echo "-- arecord -l"
+  if programm_da arecord; then
+    oder_leer "$(begrenzt arecord -l | grep -av 'Subdevice #' | saeubern)" "keine Ausgabe"
+  else
+    echo "fehlt: arecord"
+  fi
+  if programm_da lsusb; then
+    echo "-- lsusb"
+    oder_leer "$(begrenzt lsusb | saeubern)" "keine Ausgabe"
+  else
+    echo "-- USB (fehlt: lsusb; die Namen aus /sys/bus/usb/devices/*/product)"
+    oder_leer "$(usb_sys_liste | saeubern)" "kein USB-Geraet"
+  fi
+  echo "-- USB-Audio laut /sys (Schnittstellenklasse 01)"
+  oder_leer "$(usb_audio_sys | saeubern)" "kein USB-Audiogeraet"
+  echo "-- PipeWire/pactl: nicht abgefragt. Der Bericht laeuft als root ohne"
+  echo "   Benutzersitzung, pactl braeuchte deren XDG_RUNTIME_DIR; der Dienst"
+  echo "   oeffnet das Geraet ohnehin ueber ALSA, nicht ueber PipeWire."
+)"
+
+# Vom Dienst nur Zeilen zum Ton -- und nie eine, die einen Abschnitt
+# zeigt: "[ 123]", "[   .] ... sammle |", "[   !] Notbremse". Dahinter
+# steht Predigttext, wenn die Mitschrift im Protokoll eingeschaltet ist.
+# Ebenso nie Zuschriften aus dem Saal und die Namen aus dem Manuskript.
+TON_MUSTER='[Tt]onquelle|Aufseher|Tonstrom|ALSA|PortAudio|sounddevice|xrun|[Oo]verflow|[Uu]nderrun|Ger(ä|ae)t|Kanal|Abtastrate|Mikrofon|MIKROFON|Audio: '
+# Nach der Klammer ein Leerzeichen: so steht der Abschnitt da ("[  12]
+# 4.2s"), die Prozesskennung dagegen mit Doppelpunkt ("python[811]:").
+# [|] und nicht \|: GNU grep -E liest \| als Alternative mit leerem
+# Zweig, und der passt auf jede Zeile.
+ABSCHNITT_ZEILE='\[ *([0-9]+|[.!])\] |sammle [|]|Nachricht aus dem Saal|Manuskript:'
+TON_KERN_MUSTER='snd|cannot set freq|clock source|USB disconnect|reset [a-zA-Z-]+ USB device|xhci.*([Ee]rror|ERROR|fail|died|timeout)'
+if programm_da journalctl; then
+  TON_DIENST="$(journal "$TON_MUSTER" --since "24 hours ago" -u devarenu.service \
+                | grep -avE "$ABSCHNITT_ZEILE")"
+  TON_KERN="$(journal "$TON_KERN_MUSTER" _TRANSPORT=kernel --since "24 hours ago")"
+else
+  TON_DIENST="fehlt: journalctl"
+  TON_KERN="fehlt: journalctl"
+fi
 
 # ------------------------------------------------------ Kurzfassung
 
@@ -299,6 +587,7 @@ KURZ="Systembericht nach dem Update ($HIER -> $VERSION, $WEG)
 Bereit:      $BEREIT
 Startdauer:  $STARTDAUER
 Gewartet:    $GEWARTET s auf die Startkette
+Ton:         $TON_KURZ
 Speicher:    $SPEICHER, Swap ${SWAP_GESAMT:-keiner}
 systemd-oomd: ${OOMD:-unbekannt}
 Journal:     $JOURNAL_AB
@@ -343,6 +632,23 @@ rest_bauen() {  # $1 Zeilen der Startkette, $2 Zeilen je oom-Abschnitt
   oder_leer "$DIENST_UNIT" "keine Unit devarenu.service"
 }
 
+ton_bauen() {  # $1 Zeilen vom Dienst, $2 vom Kernel
+  printf '== Ton: Tonstrom, %s\n' "$TON_WIE"
+  oder_leer "$TON_ZEIGEN" "keine Abfrage"
+  echo
+  printf '%s\n' "== Ton: gewaehltes Geraet (zustand.json)"
+  oder_leer "$TON_GERAET" "keine Ausgabe"
+  echo
+  printf '%s\n' "== Ton: was das System sieht"
+  printf '%s\n' "$TON_SYSTEM"
+  echo
+  journal_abschnitt "Ton: devarenu, 24 Stunden: Tonquelle, Aufseher, Tonstrom, ALSA, PortAudio, Geraet, Kanal, Mikrofon" \
+    "$TON_DIENST" "$1" "keine solche Zeile in 24 Stunden"
+  echo
+  journal_abschnitt "Ton: Kernel, 24 Stunden: snd, cannot set freq, clock source, USB disconnect/reset, xhci" \
+    "$TON_KERN" "$2" "keine solche Zeile in 24 Stunden"
+}
+
 bytes() { printf '%s' "$1" | LC_ALL=C wc -c; }
 
 kappen() {  # $1 Text -> hoechstens GRENZE Bytes, an Zeilengrenzen
@@ -354,22 +660,36 @@ kappen() {  # $1 Text -> hoechstens GRENZE Bytes, an Zeilengrenzen
 }
 
 # Erst alles in eine Meldung. Passt es nicht, die Kurzfassung fuer sich
-# und den Rest als zweite -- mit weniger Journalzeilen, bis er passt,
-# und zwar immer den NEUESTEN. Abgeschnitten wird nur, wenn auch drei
-# je Abschnitt zu viel sind.
+# und den Rest samt Ton als zweite. Passt auch das nicht (0.6.3), drei:
+# Kurzfassung, Rest, Ton -- jede mit weniger Journalzeilen, bis sie
+# passt, und zwar immer den NEUESTEN. Abgeschnitten wird nur, wenn auch
+# drei je Abschnitt zu viel sind.
 REST="$(rest_bauen 15 20)"
+TON="$(ton_bauen 25 20)"
 GANZ="$KURZ
 
-$REST"
+$REST
+
+$TON"
+ZWEITE="$REST
+
+$TON"
 if [ "$(bytes "$GANZ")" -le "$GRENZE" ]; then
   MELDUNGEN=("$GANZ")
+elif [ "$(bytes "$ZWEITE")" -le "$GRENZE" ]; then
+  MELDUNGEN=("$KURZ" "$ZWEITE")
 else
   for stufe in "15 20" "10 10" "5 5" "3 3"; do
     REST="$(rest_bauen $stufe)"
     [ "$(bytes "$REST")" -le "$GRENZE" ] && break
   done
   [ "$(bytes "$REST")" -le "$GRENZE" ] || REST="$(kappen "$REST")"
-  MELDUNGEN=("$KURZ" "$REST")
+  for stufe in "25 20" "15 10" "10 5" "5 3"; do
+    TON="$(ton_bauen $stufe)"
+    [ "$(bytes "$TON")" -le "$GRENZE" ] && break
+  done
+  [ "$(bytes "$TON")" -le "$GRENZE" ] || TON="$(kappen "$TON")"
+  MELDUNGEN=("$KURZ" "$REST" "$TON")
 fi
 
 if [ "$NUR_ZEIGEN" = ja ]; then
@@ -416,15 +736,25 @@ if [ "$ANZAHL" = 1 ]; then
   exit 0
 fi
 
-senden "$BETREFF (1/2)" "${MELDUNGEN[0]}" 40; RC1=$?
-RC2=124
+# Zwei oder drei (0.6.3). Die erste hoechstens 40 s, die weiteren bis
+# FRIST. Geht eine nicht hinaus und liegt vorgemerkt (1), kommen die
+# naechsten trotzdem dran -- sie werden ebenso vorgemerkt. Bei jeder
+# anderen Rueckgabe ist die Zeit um, und es bleibt dabei.
+senden "$BETREFF (1/$ANZAHL)" "${MELDUNGEN[0]}" 40; RC1=$?
+RC_REST=124
 case "$RC1" in
-  0|1) senden "$BETREFF (2/2)" "${MELDUNGEN[1]}" "$FRIST"; RC2=$? ;;
+  0|1)
+    RC_REST=0
+    for ((i = 1; i < ANZAHL; i++)); do
+      senden "$BETREFF ($((i + 1))/$ANZAHL)" "${MELDUNGEN[$i]}" "$FRIST"; rc=$?
+      [ "$RC_REST" = 0 ] && RC_REST=$rc
+      case "$rc" in 0|1) ;; *) break ;; esac
+    done ;;
 esac
-if [ "$RC1" = 0 ] && [ "$RC2" = 0 ]; then
-  gut "Systembericht geschickt (2 Meldungen)"
+if [ "$RC1" = 0 ] && [ "$RC_REST" = 0 ]; then
+  gut "Systembericht geschickt ($ANZAHL Meldungen)"
 elif [ "$RC1" = 0 ]; then
-  warn "Systembericht zum Teil nicht geschickt: Kurzfassung ja, Einzelheiten $(grund "$RC2")"
+  warn "Systembericht zum Teil nicht geschickt: Kurzfassung ja, Einzelheiten $(grund "$RC_REST")"
 else
   warn "Systembericht nicht geschickt: $(grund "$RC1")"
 fi
