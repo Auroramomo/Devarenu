@@ -42,20 +42,30 @@ solches Wort in einem Abschnitt der Predigt stehen. Jetzt fallen dort
 dieselben Zeilen heraus wie beim Ton: Abschnitte, Zuschriften aus dem
 Saal, Manuskriptzeilen.
 
-### Eine Nachlese für den Ton, einmal, vom Stick
+### Eine Nachlese für den Ton, einmal nach dem Update
 
 `werkzeuge/ton_nachlese.sh` liest das **ganze** vorhandene Journal —
 nicht nur 24 Stunden —, fasst es wie oben zusammen und schickt es über
-`meldung.sh` in Teilen unter 4000 Bytes; eine Kopie liegt in
-`ergebnisse/ton_nachlese_<Datum>_<Uhrzeit>.txt` (600). Gedacht für den
-Gemeinderechner, vom USB-Stick gestartet, solange der Morgen des 10.12.
-noch im Journal steht:
+`meldung.sh` in Teilen unter 4000 Bytes. Die Datei
+`ergebnisse/ton_nachlese_<Datum>_<Uhrzeit>.txt` (600) wird immer zuerst
+geschrieben; fehlt die Rückmeldung oder geht nichts hinaus, sagt das
+Werkzeug, wo sie liegt.
+
+**Das Update startet sie selbst, einmal.** Nach dem Systembericht läuft
+sie höchstens 120 Sekunden; danach liegt
+`ergebnisse/ton_nachlese.erledigt`, und bei keinem späteren Update läuft
+sie wieder — gleich, wie sie ausging. Ein Fehler der Nachlese ändert
+nichts am Ergebnis des Updates und hält ein Herunterfahren danach
+höchstens diese 120 Sekunden auf. Im Protokoll steht nur eine Zeile, ob
+sie lief.
+
+Von Hand geht es weiterhin, etwa vom USB-Stick — dann gehören
+`ton_nachlese.sh` und `tonjournal.sh` in denselben Ordner:
 
     sudo bash <Stick>/ton_nachlese.sh --zeigen   ansehen, nichts senden
     sudo bash <Stick>/ton_nachlese.sh            speichern und senden
 
-Auf den Stick gehören `ton_nachlese.sh` und `tonjournal.sh` in denselben
-Ordner. Die Muster dafür — welche Zeilen zum Ton gehören und welche nie
+Die Muster dafür — welche Zeilen zum Ton gehören und welche nie
 hinausgehen — stehen jetzt in `tonjournal.sh`, und der Systembericht
 liest sie von dort: zwei Werkzeuge, eine Liste.
 

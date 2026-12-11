@@ -5,9 +5,11 @@
 #   sudo bash ton_nachlese.sh --zeigen   nur auf den Bildschirm, nichts senden
 #   sudo bash ton_nachlese.sh            speichern und senden
 #
-# Ein einmaliges Diagnosewerkzeug, gedacht fuer den Gemeinderechner und
-# vom USB-Stick gestartet. Auf den Stick gehoeren ZWEI Dateien in
-# denselben Ordner: diese und tonjournal.sh (dort stehen die Muster).
+# Ein einmaliges Diagnosewerkzeug fuer den Gemeinderechner. Das Update
+# startet es einmal von selbst (aktualisierung.sh, Marke
+# ergebnisse/ton_nachlese.erledigt). Von Hand geht es auch, etwa vom
+# USB-Stick: dorthin gehoeren ZWEI Dateien in denselben Ordner, diese und
+# tonjournal.sh (dort stehen die Muster).
 #
 # WOZU
 #

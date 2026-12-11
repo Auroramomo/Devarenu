@@ -1058,6 +1058,11 @@ durchlauf() {
   mkdir -p "$ziel/.venv/bin"
   ln -sf "$(command -v python3)" "$ziel/.venv/bin/python"
   mkdir -p "$d" "$BASIS/home-$fall/.config" "$BASIS/post-$fall"; chmod 711 "$d"
+  # Die Ton-Nachlese (0.6.4) gilt hier als schon gelaufen: geprueft wird
+  # der Bericht, und sie schickte sonst eine eigene Meldung. Dass sie
+  # nach dem Update einmal laeuft, prueft update_handlauf_test.sh.
+  mkdir -p "$ziel/ergebnisse"
+  echo "gelaufen (Pruefstand)" > "$ziel/ergebnisse/ton_nachlese.erledigt"
   units_schreiben "$ziel" "$BASIS/units-$fall" "$(cd "$ziel" && pwd)"
   local beginn=$SECONDS
   ( cd "$ziel" && setsid env HOME="$BASIS/home-$fall" \
@@ -1118,8 +1123,11 @@ pruefe "Rueckgabe 0" 0 "$(cat "$BASIS/rc-normal")"
 pruefe "die Fassung steht auf $NEU" "$NEU" "$(tr -d '[:space:]' < "$BASIS/rechner-normal/VERSION")"
 pruefe "genau eine Zeile vom Bericht" "ok    Systembericht geschickt" \
   "$(grep -a 'Systembericht' "$BASIS/roh-normal.klar" | sed 's/^ *//')"
-pruefe "  direkt vor == Fertig" "== Fertig" \
-  "$(grep -a -A2 'Systembericht' "$BASIS/roh-normal.klar" | grep -a . | sed -n 2p)"
+# Dazwischen seit 0.6.4 nur die eine Zeile der Ton-Nachlese.
+pruefe "  danach nur die Zeile der Ton-Nachlese, dann == Fertig" \
+  "Ton-Nachlese: nicht gelaufen, schon einmal erledigt|== Fertig" \
+  "$(grep -a -A3 'Systembericht' "$BASIS/roh-normal.klar" | grep -a . | sed -n '2,3p' \
+     | sed -e 's/^ *//' -e 's/ (.*erledigt)$//' | paste -sd '|')"
 pruefe "die letzte Zeile ist die Uebersetzungslage" "Übersetzung: bereit über Ollama" "$(letzte normal)"
 pruefe "  und die einzige mit 'Übersetzung: '" 1 "$(zahl_uebersetzung normal)"
 pruefe "MELDUNG-Zeilen wie ohne Bericht" "$(meldungen fehlt)" "$(meldungen normal)"

@@ -10,8 +10,8 @@ fallen heraus, damit dies ein Blatt bleibt.
   Update fasst gleiche Zeilen zum Ton zusammen und zeigt so auch, wann
   es anfing; aus Meldungen der Dienste geht nie eine Zeile mit
   Predigttext hinaus.
-- Für die Fehlersuche beim Ton gibt es eine Nachlese vom USB-Stick,
-  die das ganze Journal liest.
+- Für die Fehlersuche beim Ton gibt es eine Nachlese, die das ganze
+  Journal liest. Das Update startet sie einmal von selbst.
 
 **0.6.3 — 10.12.2026**
 

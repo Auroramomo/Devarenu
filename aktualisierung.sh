@@ -828,6 +828,64 @@ esac
 # schlechtesten Fall, 10 s Luft.
 timeout 190 bash "$ORDNER/systembericht.sh" </dev/null 2>/dev/null | grep -av -e 'Übersetzung: ' -e '^MELDUNG|' | head -n 1 || true
 
+# ------------------------------------------- Ton-Nachlese, einmal (0.6.4)
+# Das ganze Journal zum Ton, einmal nach dem Update, das sie mitbringt
+# (werkzeuge/ton_nachlese.sh): in Rostock kann sie niemand von Hand
+# starten. Danach liegt ergebnisse/ton_nachlese.erledigt, und sie laeuft
+# nie wieder -- gleich, wie sie ausging. Ein Fehlschlag ist hier kein
+# Grund zum Wiederholen: die Nachlese schreibt ihre Datei immer zuerst
+# (ergebnisse/ton_nachlese_*.txt), und jedes Update die Teile noch
+# einmal zu schicken, waere Laerm.
+#
+# Nur Ausgabe, wie der Systembericht: kein Rueckgabewert, nichts haengt
+# daran, das Update ist hier laengst eingespielt und gesund. Ihre
+# eigene Ausgabe kommt nicht ins Protokoll, nur EINE Zeile, ob sie lief.
+#
+# ZEITGRENZEN, nachgerechnet am 11.12.2026. Hoechstens 120 s: timeout
+# 115 und 5 s fuer -k. Systembericht (190) und Nachlese (120) zusammen
+# hoechstens 310 s; dazu kommt der Rest dieser Datei, der llama-Schritt
+# allein bis 3000 s. Eine Grenze, in die das laufen koennte, gibt es
+# nicht:
+#   - Die Units, die ein Update ausfuehren (fenster, onlineupdate,
+#     update, stick@), haben TimeoutStartSec=infinity
+#     (pruefstand/update_zeitgrenzen_test.sh).
+#   - Der Kern (aktualisieren.sh, stick_update.sh, auch in 0.6.3) ruft
+#     diese Datei ohne timeout auf.
+#   - LAUF_FRIST (1200 s, wartungsfenster.sh) ist keine Grenze fuer einen
+#     laufenden Lauf: geprueft wird sie nur beim naechsten Start der
+#     Unit und beim Hochfahren, also nach einem Absturz.
+#   - Das Fenster faehrt erst herunter, wenn aktualisieren.sh fertig ist:
+#     hoechstens 120 s spaeter als bisher, nie gar nicht.
+# Innen schickt die Nachlese jeden Teil mit timeout -k 5 120; die
+# Grenze hier schneidet einen langen Versand ab. Was dann nicht
+# hinausging, steht in der Datei.
+NACHLESE="$ORDNER/werkzeuge/ton_nachlese.sh"
+NACHLESE_MARKE="$ORDNER/ergebnisse/ton_nachlese.erledigt"
+if [ -f "$NACHLESE_MARKE" ]; then
+  info "Ton-Nachlese: nicht gelaufen, schon einmal erledigt ($NACHLESE_MARKE)"
+elif [ ! -f "$NACHLESE" ]; then
+  info "Ton-Nachlese: nicht gelaufen, werkzeuge/ton_nachlese.sh fehlt"
+else
+  # Der Ordner dem Dienstbenutzer: legte root ihn an, koennte der
+  # Dienst darin nichts mehr schreiben.
+  als_benutzer mkdir -p "$ORDNER/ergebnisse" 2>/dev/null || mkdir -p "$ORDNER/ergebnisse"
+  timeout -k 5 115 env DEVARENU_ORDNER="$ORDNER" bash "$NACHLESE" \
+    </dev/null >/dev/null 2>&1
+  NACHLESE_RC=$?
+  case "$NACHLESE_RC" in
+    0)       gut  "Ton-Nachlese: gelaufen und geschickt" ;;
+    124|137) warn "Ton-Nachlese: gelaufen, nach 120 s abgebrochen; was da ist, steht in ergebnisse/" ;;
+    *)       warn "Ton-Nachlese: gelaufen, nicht alles geschickt (Rueckgabe $NACHLESE_RC); die Datei liegt in ergebnisse/" ;;
+  esac
+  if printf 'gelaufen %s, Fassung %s, Rueckgabe %s\n' \
+       "$(date '+%Y-%m-%d %H:%M:%S')" "$VERSION" "$NACHLESE_RC" > "$NACHLESE_MARKE" 2>/dev/null; then
+    chmod 644 "$NACHLESE_MARKE" 2>/dev/null || true
+    chown "$BENUTZER" "$NACHLESE_MARKE" 2>/dev/null || true
+  else
+    warn "Ton-Nachlese: die Marke liess sich nicht schreiben, beim naechsten Update laeuft sie noch einmal"
+  fi
+fi
+
 blau "Fertig"
 printf '%s\n' "$UEBERSETZUNG_ZEILE"
 exit 0

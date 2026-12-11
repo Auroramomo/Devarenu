@@ -16,6 +16,10 @@
 #    Sprachmodell-Server: llama-server bereit, Ollama bereit, keiner.
 # 3. Der Kern dieses Stands (fuer das naechste Update) wiederholt sie
 #    direkt vor "Alles bereit".
+# 4. Die Ton-Nachlese (0.6.4): sie laeuft nach dem ersten Update einmal,
+#    ein Fehler (hier: keine meldung.json) laesst das Update eingespielt;
+#    beim zweiten Update auf demselben Rechner (Fall 5) laeuft sie nicht
+#    mehr.
 #
 # WAS ECHT IST UND WAS NICHT
 #
@@ -178,20 +182,36 @@ durchlauf() {
   # llama-server "an" in der Umgebung, die die sudo-Attrappe durchreicht.
   local llama_url="$NIRGENDS"
   [ "$5" = ja ] && llama_url="$LLAMA"
-  ( cd "$ziel" && setsid env HOME="$BASIS/home-$fall" \
-      XDG_CONFIG_HOME="$BASIS/home-$fall/.config" \
-      DEVARENU_DATEN="$d" \
-      DEVARENU_UNIT_ORDNER="$BASIS/units-$fall" \
-      DEVARENU_UDEV_REGEL="$BASIS/udev-$fall.rules" \
-      STUB_LOG="$BASIS/stub-$fall.log" \
-      STUB_FASSUNG="$4" \
+  einspielen "$fall" "$fall" "$4" "$llama_url"
+}
+
+# Einmal aktualisieren.sh auf einem schon angelegten Rechner.
+# $1 Rechner (Fall von durchlauf), $2 Name dieses Laufs (lauf-<name>.*,
+# stub-<name>.log), $3 erwartete Fassung, $4 Adresse fuer llama-server
+einspielen() {
+  local rechner="$1" lauf="$2" ziel="$BASIS/rechner-$1"
+  ( cd "$ziel" && setsid env HOME="$BASIS/home-$rechner" \
+      XDG_CONFIG_HOME="$BASIS/home-$rechner/.config" \
+      DEVARENU_DATEN="$BASIS/daten-$rechner" \
+      DEVARENU_UNIT_ORDNER="$BASIS/units-$rechner" \
+      DEVARENU_UDEV_REGEL="$BASIS/udev-$rechner.rules" \
+      STUB_LOG="$BASIS/stub-$lauf.log" \
+      STUB_FASSUNG="$3" \
       DEVARENU_KEIN_NETZ=1 \
       DEVARENU_LLAMA_OHNE_ROOT=1 \
-      DEVARENU_LLAMA_OPT="$BASIS/opt-$fall" \
-      DEVARENU_LLAMA_URL="$llama_url" \
-      bash ./aktualisieren.sh 2>&1 ) > "$BASIS/lauf-$fall.txt"
-  farblos "$BASIS/lauf-$fall.txt" > "$BASIS/lauf-$fall.klar"
+      DEVARENU_LLAMA_OPT="$BASIS/opt-$rechner" \
+      DEVARENU_LLAMA_URL="$4" \
+      bash ./aktualisieren.sh 2>&1 ) > "$BASIS/lauf-$lauf.txt"
+  echo "$?" > "$BASIS/lauf-$lauf.rc"
+  farblos "$BASIS/lauf-$lauf.txt" > "$BASIS/lauf-$lauf.klar"
 }
+
+# Die Ton-Nachlese (0.6.4): ihre Dateien und die Marke im Rechner, und
+# wie oft sie das ganze Journal des Dienstes las (ohne --since -- so
+# fragt nur sie, der Systembericht fragt 24 Stunden).
+nachlese_dateien() { find "$BASIS/rechner-$1/ergebnisse" -name 'ton_nachlese_*.txt' 2>/dev/null | sort; }
+nachlese_marke() { cat "$BASIS/rechner-$1/ergebnisse/ton_nachlese.erledigt" 2>/dev/null; }
+nachlese_gelesen() { grep -c -- '-o short-iso -u devarenu.service$' "$BASIS/stub-$1.log" 2>/dev/null; }
 
 zeile() {  # $1 Fall -> die letzte "Übersetzung: "-Zeile, ohne Einzug
   grep -a 'Übersetzung: ' "$BASIS/lauf-$1.klar" | tail -1 | sed 's/^ *//'
@@ -225,6 +245,23 @@ pruefe "alle Units gleich der neuen Vorlage" "" \
 pruefe "systemd wurde neu geladen" "ja" \
   "$(grep -q 'daemon-reload' "$BASIS/stub-ollama.log" && echo ja || echo nein)"
 pruefe "die Zeile sagt Ollama" "Übersetzung: bereit über Ollama" "$(zeile ollama)"
+# Die Ton-Nachlese, beim ersten Update. Ohne meldung.json kann sie nicht
+# senden (Rueckgabe 1) -- ein Fehler der Nachlese, und das Update bleibt
+# trotzdem eingespielt.
+pruefe "Ton-Nachlese: gelaufen, einmal das ganze Journal gelesen" "1" "$(nachlese_gelesen ollama)"
+pruefe "  das Protokoll sagt: gelaufen, nicht geschickt (Rueckgabe 1)" "ja" \
+  "$(grep -q 'Ton-Nachlese: gelaufen, nicht alles geschickt (Rueckgabe 1); die Datei liegt in ergebnisse/' \
+       "$BASIS/lauf-ollama.klar" && echo ja || echo nein)"
+pruefe "  ihre Datei liegt in ergebnisse/, Rechte 600" "1 600" \
+  "$(nachlese_dateien ollama | grep -c .) $(stat -c %a "$(nachlese_dateien ollama | head -n 1)" 2>/dev/null)"
+pruefe "  die Marke liegt da" "ja" \
+  "$(nachlese_marke ollama | grep -qE "^gelaufen [0-9-]+ [0-9:]+, Fassung $NEU, Rueckgabe 1$" && echo ja || echo nein)"
+pruefe "  ihre eigene Ausgabe steht nicht im Protokoll" "nein" \
+  "$(grep -qE 'gespeichert: |nicht gesendet: |Ton-Nachlese: lese' "$BASIS/lauf-ollama.klar" && echo ja || echo nein)"
+pruefe "  das Update ist trotzdem eingespielt: Rueckgabe 0, Alles bereit, kein Ruecksprung" "0 ja nein" \
+  "$(cat "$BASIS/lauf-ollama.rc") $(grep -q 'Alles bereit' "$BASIS/lauf-ollama.klar" && echo ja || echo nein) $(grep -qiE 'gescheitert|zurueckgeholt|zurueckgerollt' "$BASIS/lauf-ollama.klar" && echo ja || echo nein)"
+pruefe "  die Zeile zur Uebersetzung bleibt die letzte von aktualisierung.sh" "Übersetzung: bereit über Ollama" \
+  "$(sed -n '/== Fertig/{n;p;}' "$BASIS/lauf-ollama.klar" | sed 's/^ *//')"
 
 titel "2) $START -> $NEU, llama-server laeuft"
 durchlauf llama "$FERN" "$START" "$NEU" ja
@@ -253,6 +290,24 @@ pruefe "die Fassung steht auf $DANACH" "$DANACH" \
 pruefe "direkt vor 'Alles bereit' steht die Zeile" \
   "Übersetzung: bereit über Ollama" \
   "$(grep -a -B1 'Alles bereit' "$BASIS/lauf-kern.klar" | head -1 | sed 's/^ *//')"
+
+titel "5) Das zweite Update auf demselben Rechner ($NEU -> $DANACH): keine Ton-Nachlese mehr"
+# Der Rechner aus Fall 1 steht auf $NEU, mit der Marke. Jetzt kommt
+# $DANACH, eingespielt mit dem Kern von $NEU.
+baum_hinein "$FERN" "$ECHT" "$DANACH" "v$DANACH"
+MARKE_VORHER="$(nachlese_marke ollama)"
+einspielen ollama ollama-zweites "$DANACH" "$NIRGENDS"
+pruefe "die Fassung steht auf $DANACH, Rueckgabe 0" "$DANACH 0" \
+  "$(tr -d '[:space:]' < "$BASIS/rechner-ollama/VERSION") $(cat "$BASIS/lauf-ollama-zweites.rc")"
+pruefe "die Ton-Nachlese lief nicht: kein Lesen des ganzen Journals" "0" \
+  "$(nachlese_gelesen ollama-zweites)"
+pruefe "  das Protokoll sagt: schon einmal erledigt" "ja" \
+  "$(grep -q 'Ton-Nachlese: nicht gelaufen, schon einmal erledigt' "$BASIS/lauf-ollama-zweites.klar" && echo ja || echo nein)"
+pruefe "  weiter genau eine Datei, die Marke unveraendert" "1 gleich" \
+  "$(nachlese_dateien ollama | grep -c .) $([ "$(nachlese_marke ollama)" = "$MARKE_VORHER" ] && echo gleich || echo anders)"
+# Ohne meldung.json steigt er gleich aus und sagt das in einer Zeile.
+pruefe "  der Systembericht lief trotzdem" "ja" \
+  "$(grep -q 'Systembericht nicht geschickt: keine Rueckmeldung eingerichtet' "$BASIS/lauf-ollama-zweites.klar" && echo ja || echo nein)"
 
 if [ "$FEHLER" != 0 ]; then
   for f in ollama llama keiner kern; do
