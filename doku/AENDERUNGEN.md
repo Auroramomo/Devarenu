@@ -63,9 +63,12 @@ liest sie von dort: zwei Werkzeuge, eine Liste.
 
 Seit Plasma 6.8 gibt es das Paket in Arch nicht mehr, und `pacman -Sw`
 scheiterte daran als Ganzes — mit ihm auch `dnsmasq`. Es ist aus der
-Liste genommen. Der Hinweis bei einem Fehlschlag sagt jetzt
-`sudo pacman -Syu` statt `sudo pacman -Sy`: neue Paketlisten ohne
-Update sind auf Arch ein halbes Update.
+Liste genommen. Der Hinweis bei einem Fehlschlag empfahl bisher
+`sudo pacman -Sy` — neue Paketlisten ohne Update sind auf Arch ein
+halbes Update. Er empfiehlt jetzt gar keinen pacman-Befehl mehr, auch
+nicht `-Syu`: das zieht auf einem Devarenu-Rechner Kernel,
+NVIDIA-Treiber und CUDA mit. Stattdessen: „Systempakete nicht
+nachgezogen. Kein Systemupdate ohne Absprache mit der Betreuung.“
 
 ### oeffentlich_pruefen.sh: nur echte Adressen
 

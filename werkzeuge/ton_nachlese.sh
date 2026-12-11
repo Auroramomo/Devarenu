@@ -43,7 +43,7 @@
 # Immer der installierte Ordner, gleich, von wo das Skript startet:
 # /home/devarenu/Devarenu, im Pruefstand DEVARENU_ORDNER. Dorthin unter
 # ergebnisse/ton_nachlese_<Datum>_<Uhrzeit>.txt (600, dem Besitzer von
-# ergebnisse/), dann ueber dessen meldung.sh in Teilen unter GRENZE
+# ergebnisse/), immer zuerst; dann ueber dessen meldung.sh in Teilen unter GRENZE
 # Bytes, Betreff "Devarenu <Rechner>: Ton-Nachlese (i/n)". Auf den Stick
 # schreibt das Skript nichts.
 
@@ -82,18 +82,14 @@ done
 cd "$ORDNER" || halt "kann nicht nach $ORDNER wechseln"
 command -v journalctl >/dev/null 2>&1 || halt "journalctl fehlt"
 
-if [ "$NUR_ZEIGEN" = nein ]; then
-  [ -f "$ORDNER/meldung.sh" ] || halt "meldung.sh fehlt in $ORDNER"
-  [ -f "$ORDNER/meldung.json" ] \
-    || halt "keine Rueckmeldung eingerichtet (meldung.json fehlt); mit --zeigen ansehen"
-fi
-
 # ------------------------------------------------------------ Lesen
 
-saeubern() {  # Farben und Steuerzeichen weg, Zeilen kuerzen
-  sed -E -e 's/\x1b\[[0-9;]*m//g' \
-         -e 's/[[:cntrl:]]//g' \
-         -e "s/^(.{$ZEILE_MAX}).+$/\\1 [...]/"
+# Nur Farben und Steuerzeichen weg. Gekuerzt wird erst in
+# ton_zusammenfassen, nach dem Entfernen von Zeit und PID -- sonst
+# schnitte dieselbe Meldung mit verschieden langen PIDs an verschiedenen
+# Stellen ab und bliebe zwei Zeilen.
+ohne_steuerzeichen() {
+  sed -E -e 's/\x1b\[[0-9;]*m//g' -e 's/[[:cntrl:]]//g'
 }
 
 journal_lesen() {  # Auswahl fuer journalctl -> "Zeit Kennung: Text", ohne Rechnernamen
@@ -110,10 +106,9 @@ BOOTS="$(journalctl --list-boots --no-pager 2>/dev/null </dev/null \
 BOOTS_ZAHL="$(zahl_zeilen "$BOOTS")"
 AELTESTER="$(printf '%s\n' "$BOOTS" | head -n 1 | awk '{print $4, $5, $6}')"
 
-# Erst ABSCHNITT_ZEILE, dann kuerzen: sonst koennte ein Merkmal hinter
-# der Schnittstelle liegen.
+# ABSCHNITT_ZEILE an der ganzen, ungekuerzten Zeile.
 DIENST="$(journal_lesen -u devarenu.service | grep -aE "$TON_MUSTER" \
-          | grep -avE "$ABSCHNITT_ZEILE" | saeubern)"
+          | grep -avE "$ABSCHNITT_ZEILE" | ohne_steuerzeichen)"
 
 KERN_ROH="$(journal_lesen _TRANSPORT=kernel \
             | grep -aE "$TON_AUDIO_MUSTER|xhci_hcd [0-9a-f:.]+: |usb [0-9]+-[0-9.]+: ")"
@@ -126,10 +121,10 @@ else
   KERN_MUSTER="$TON_AUDIO_MUSTER|$TON_XHCI_MUSTER"
   ADRESSEN_TEXT="keine, in keiner Ton-Zeile steht eine USB-Adresse"
 fi
-KERN="$(printf '%s\n' "$KERN_ROH" | grep -aE "$KERN_MUSTER" | saeubern)"
+KERN="$(printf '%s\n' "$KERN_ROH" | grep -aE "$KERN_MUSTER" | ohne_steuerzeichen)"
 
-DIENST_KURZ="$(printf '%s\n' "$DIENST" | grep . | ton_zusammenfassen)"
-KERN_KURZ="$(printf '%s\n' "$KERN" | grep . | ton_zusammenfassen)"
+DIENST_KURZ="$(printf '%s\n' "$DIENST" | grep . | ton_zusammenfassen "$ZEILE_MAX")"
+KERN_KURZ="$(printf '%s\n' "$KERN" | grep . | ton_zusammenfassen "$ZEILE_MAX")"
 
 # ------------------------------------------------------------ Bauen
 
@@ -211,6 +206,9 @@ if [ "$NUR_ZEIGEN" = ja ]; then
 fi
 
 # ------------------------------------------------------- Speichern
+# IMMER zuerst, dann senden: fehlt die Rueckmeldung oder geht nichts
+# hinaus, liegt die Nachlese trotzdem da, und jede Meldung unten sagt,
+# wo.
 
 mkdir -p "$ORDNER/ergebnisse"
 DATEI="$ORDNER/ergebnisse/ton_nachlese_$(date '+%Y-%m-%d_%H%M%S').txt"
@@ -221,6 +219,15 @@ chown --reference="$ORDNER/ergebnisse" "$DATEI" 2>/dev/null || true
 gut "gespeichert: $DATEI"
 
 # ---------------------------------------------------------- Senden
+
+nicht_gesendet() {  # $1 Grund -> Meldung mit dem Ort der Datei, Rueckgabe 1
+  warn "nicht gesendet: $1"
+  warn "die Nachlese liegt in $DATEI"
+  exit 1
+}
+[ -f "$ORDNER/meldung.sh" ] || nicht_gesendet "meldung.sh fehlt in $ORDNER"
+[ -f "$ORDNER/meldung.json" ] \
+  || nicht_gesendet "keine Rueckmeldung eingerichtet (meldung.json fehlt)"
 
 BETREFF="Devarenu ${RECHNER:-?}: Ton-Nachlese"
 GESCHICKT=0
@@ -246,5 +253,6 @@ if [ "$GESCHICKT" = "$ANZAHL" ]; then
   gut "Ton-Nachlese geschickt ($ANZAHL Meldung(en))"
   exit 0
 fi
-warn "geschickt $GESCHICKT von $ANZAHL, vorgemerkt $VORGEMERKT; vollstaendig in $DATEI"
+warn "geschickt $GESCHICKT von $ANZAHL, vorgemerkt $VORGEMERKT"
+warn "die Nachlese liegt vollstaendig in $DATEI"
 exit 1

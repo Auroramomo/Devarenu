@@ -68,8 +68,15 @@ adressen_aus_journal() {  # $1 Kernel-Zeilen -> USB-Adressen aus Zeilen, die vom
 # derselben Sekunde, steht die Zeit einmal da. Eine Zeile, die nicht mit
 # einer Zeit beginnt -- etwa ein Hinweis "(...)" des Aufrufers --, bleibt
 # wie sie ist an ihrem Platz.
+#
+# $1, wenn angegeben: so viele Zeichen Text hoechstens, dahinter " [...]".
+# Gekuerzt wird HIER, nach dem Entfernen von Zeit und Kennung, und nicht
+# vorher: sonst schnitte dieselbe Meldung mit python[812] an einer
+# anderen Stelle ab als mit python[34974], und es blieben zwei Zeilen.
+# Die Aufrufer geben die Zeilen darum ungekuerzt herein (nur ohne
+# Farben und Steuerzeichen).
 ton_zusammenfassen() {
-  LC_ALL=C.UTF-8 awk '
+  LC_ALL=C.UTF-8 awk -v max="${1:-0}" '
     function zeit(z) {
       sub(/[+-][0-9][0-9]:?[0-9][0-9]$/, "", z)
       return z
@@ -88,6 +95,8 @@ ton_zusammenfassen() {
         sub(/\[[0-9]+\]: $/, ": ", kopf)
         text = kopf substr(text, RLENGTH + 1)
       }
+      if (max > 0 && length(text) > max)
+        text = substr(text, 1, max) " [...]"
       if (!(text in anzahl)) {
         reihe[++m] = text
         erste[text] = z

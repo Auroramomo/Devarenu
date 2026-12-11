@@ -158,17 +158,25 @@ begrenzt() {  # ein Befehl, hoechstens 10 s und nie ueber SAMMELN_BIS
   return 0
 }
 
+ohne_steuerzeichen() {  # Farben und Steuerzeichen weg
+  sed -E -e 's/\x1b\[[0-9;]*m//g' -e 's/[[:cntrl:]]//g'
+}
+
 saeubern() {  # Farben und Steuerzeichen weg, Zeilen kuerzen
-  sed -E -e 's/\x1b\[[0-9;]*m//g' \
-         -e 's/[[:cntrl:]]//g' \
-         -e "s/^(.{$ZEILE_MAX}).+$/\\1 [...]/"
+  ohne_steuerzeichen | sed -E "s/^(.{$ZEILE_MAX}).+$/\\1 [...]/"
 }
 
 ohne_rechner() {  # short-iso: "Zeit Rechner Rest" -> "Zeit Rest"
   sed -E 's/^([^ ]+) [^ ]+ /\1 /'
 }
 
-journal() {  # $1 Muster (grep -E), dann die Auswahl fuer journalctl
+# $1 Muster (grep -E), dann die Auswahl fuer journalctl. Mit
+# --ungekuerzt vorweg bleiben die Zeilen lang: fuer die Ton-Journale,
+# die ton_zusammenfassen erst nach dem Entfernen von Zeit und PID kuerzt
+# (0.6.4).
+journal() {
+  local kuerzen=saeubern
+  if [ "$1" = --ungekuerzt ]; then kuerzen=ohne_steuerzeichen; shift; fi
   local muster="$1"; shift
   local rest; rest="$(rest_zeit)"
   if [ "$rest" -lt 1 ]; then
@@ -177,7 +185,7 @@ journal() {  # $1 Muster (grep -E), dann die Auswahl fuer journalctl
   fi
   timeout "$rest" journalctl -q --no-pager -o short-iso "$@" \
       2>/dev/null </dev/null \
-    | ohne_rechner | grep -aE "$muster" | saeubern
+    | ohne_rechner | grep -aE "$muster" | "$kuerzen"
   [ "${PIPESTATUS[0]}" = 124 ] \
     && echo "(Journal nicht ganz gelesen: keine Antwort binnen $rest s)"
   return 0
@@ -540,17 +548,19 @@ ton_system_bauen() {  # $1 voll|kurz
 # Audiogeraets und der Hubs davor. Welche Adressen das sind: die, an
 # denen /sys jetzt ein USB-Audiogeraet
 # zeigt, UND die, die in den 24 Stunden Kernel-Journal in einer Zeile
-# stehen, die sicher vom Ton kommt (TON_AUDIO_MUSTER). Steckt die
-# Scarlett inzwischen an einem anderen Anschluss, bleiben so die
+# stehen, die sicher vom Ton kommt (TON_AUDIO_MUSTER). Steckt das
+# Audiogeraet inzwischen an einem anderen Anschluss, bleiben so die
 # Abrisse am alten im Bericht. Ist keine Adresse zu finden, alle
 # Adressen, und die Ueberschrift sagt das.
+#
+# Beide ungekuerzt: gekuerzt wird erst in ton_zusammenfassen (0.6.4).
 
 if programm_da journalctl; then
-  TON_DIENST="$(journal "$TON_MUSTER" --since "24 hours ago" -u devarenu.service \
+  TON_DIENST="$(journal --ungekuerzt "$TON_MUSTER" --since "24 hours ago" -u devarenu.service \
                 | grep -avE "$ABSCHNITT_ZEILE")"
   # Einmal lesen, weit genug fuer Adressen und Auswahl; gewaehlt wird
   # unten, wenn die Adressen feststehen.
-  TON_KERN_ROH="$(journal "$TON_AUDIO_MUSTER|xhci_hcd [0-9a-f:.]+: |usb [0-9]+-[0-9.]+: " \
+  TON_KERN_ROH="$(journal --ungekuerzt "$TON_AUDIO_MUSTER|xhci_hcd [0-9a-f:.]+: |usb [0-9]+-[0-9.]+: " \
                   _TRANSPORT=kernel --since "24 hours ago")"
 else
   TON_DIENST="fehlt: journalctl"
@@ -713,7 +723,7 @@ rest_bauen() {  # $1 Zeilen der Startkette, $2 Zeilen je oom-Abschnitt
 journal_anfang_ende() {  # $1 Titel, $2 alle Zeilen, $3 erste, $4 letzte, $5 was leer heisst
   local n m zeilen
   n="$(printf '%s\n' "$2" | grep -c .)"
-  zeilen="$(printf '%s\n' "$2" | grep . | ton_zusammenfassen)"
+  zeilen="$(printf '%s\n' "$2" | grep . | ton_zusammenfassen "$ZEILE_MAX")"
   m="$(printf '%s\n' "$zeilen" | grep -c .)"
   if [ "$m" -gt $(( $3 + $4 )) ]; then
     printf '== %s (%d Zeile(n), %d verschieden, erste %d und letzte %d)\n' \

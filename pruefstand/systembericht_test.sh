@@ -849,6 +849,21 @@ pruefe "  die letzten fuenfzehn, bis zur neuesten" "07:41:25|07:41:39" \
   "$(kern_abschnitt urb2 | tail -n 15 | head -n 1 | sed -nE 's/^2026-12-10T([0-9:]+) ×1 .*/\1/p')|$(kern_abschnitt urb2 | tail -n 1 | sed -nE 's/^2026-12-10T([0-9:]+) ×1 .*/\1/p')"
 pruefe "jede Meldung unter 4096 Bytes" "" \
   "$(for f in "$BASIS"/post-urb/[0-9]*.text "$BASIS"/post-urb2/[0-9]*.text; do [ "$(wc -c < "$f")" -le 4096 ] || echo "${f##*/}"; done)"
+# Dieselbe lange Dienstzeile mit python[812] und python[34974]: gekuerzt
+# wird erst nach dem Entfernen der PID, also EINE Zeile mit x2.
+PIDS_LANG="$BASIS/journal-pids-lang"
+mkdir -p "$PIDS_LANG"
+LANG_TEXT="Tonstrom tot (seit ueber 9 s kein Block), oeffne das Audiogeraet neu; Puffer leer, Abtastrate 48000 Hz, Kanal L, Blockgroesse 4800, Versuch 1 von 3, danach Neustart des Lesers"
+printf '2026-12-10T07:00:00+0100 gemeinde python[812]: %s\n2026-12-10T07:30:00+0100 gemeinde python[34974]: %s\n' \
+  "$LANG_TEXT" "$LANG_TEXT" > "$PIDS_LANG/ton-dienst.txt"
+bericht pids-lang "$PIDS_LANG"
+pruefe "lange Dienstzeile, PIDs verschieden lang: Rueckgabe 0, eine Zeile, geschickt" "0 1 ok" \
+  "$(geschickt_eine_zeile pids-lang)"
+pruefe "  eine Zeile mit x2 und beiden Zeiten, gekuerzt" \
+  "2026-12-10T07:00:00 – 2026-12-10T07:30:00 ×2 $(printf '%s' "python: $LANG_TEXT" | cut -c1-160) [...]" \
+  "$(alle_texte pids-lang | grep 'Blockgroesse 4800')"
+pruefe "  die Ueberschrift: 2 Zeile(n), 1 verschieden" "ja" \
+  "$(alle_hat pids-lang '^== Ton: devarenu, 24 Stunden: .* \(2 Zeile\(n\), 1 verschieden\)$')"
 
 # Das Groesste, was vorkommen kann: je 100 lange Zeilen vom Dienst und
 # vom Kernel, dazu viel Journal im Rest. Jede Meldung muss unter 4096

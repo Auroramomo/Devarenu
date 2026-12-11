@@ -18,10 +18,14 @@
 #     Betreff (i/n), keine Zeile verloren, Ueberschrift fortgesetzt.
 # N3. --zeigen: alles auf dem Bildschirm, nichts gesendet, nichts
 #     gespeichert.
-# N4. Ohne root, ohne tonjournal.sh neben dem Skript, ohne meldung.json:
-#     abbrechen, nichts senden.
+# N4. Ohne root, ohne tonjournal.sh neben dem Skript: abbrechen, nichts
+#     senden. Ohne meldung.json und wenn das Senden scheitert: die Datei
+#     ist trotzdem geschrieben, und die Ausgabe sagt, wo sie liegt.
 # N5. Die Muster stehen nur in tonjournal.sh, systembericht.sh liest sie
 #     von dort.
+# N6. Dieselbe Meldung ueber 160 Zeichen mit python[812] und
+#     python[34974] wird EINE Zeile mit x2: gekuerzt wird erst nach dem
+#     Entfernen von Zeit und PID.
 # Ueberall: nichts aus zustand.json, netz.json, meldung.json, kein
 # Predigttext, keine Zuschrift, keine Manuskriptzeile (GEHEIM-...).
 #
@@ -71,8 +75,10 @@ printf '%s\n' \
   'esac' \
   'exit 0' > "$EIGEN/journalctl"
 # Der ntfy-Aufruf von meldung.sh: je Meldung <n>.kopf und <n>.text.
+# Mit STUB_CURL_FEHLER=1 scheitert er wie curl ohne Netz (Rueckgabe 7).
 printf '%s\n' \
   '#!/usr/bin/env bash' \
+  '[ -z "${STUB_CURL_FEHLER:-}" ] || exit 7' \
   'n=$(( $(cat "$STUB_POST/zahl" 2>/dev/null || echo 0) + 1 ))' \
   'f="$STUB_POST/$n"' \
   'while [ $# -gt 0 ]; do' \
@@ -302,11 +308,30 @@ mkdir -p "$STICK2"; cp "$ECHT/werkzeuge/ton_nachlese.sh" "$STICK2/"
 lauf halb "$ROSTOCK" "$STICK2/ton_nachlese.sh"
 pruefe "ohne tonjournal.sh daneben: Rueckgabe 1, nichts gesendet, Hinweis" "1  ja" \
   "$(cat "$BASIS/halb.rc") $(cat "$BASIS/post-halb/zahl" 2>/dev/null) $(ja_nein grep -q 'tonjournal.sh fehlt' "$BASIS/halb.klar")"
+rm -f "$ORDNER"/ergebnisse/ton_nachlese_*
 mv "$ORDNER/meldung.json" "$ORDNER/meldung.json.weg"
 lauf ohne-meldung "$ROSTOCK" "$STICK/ton_nachlese.sh"
 mv "$ORDNER/meldung.json.weg" "$ORDNER/meldung.json"
-pruefe "ohne meldung.json: Rueckgabe 1, nichts vorgemerkt" "1 nein" \
-  "$(cat "$BASIS/ohne-meldung.rc") $(ja_nein test -e "$ORDNER/meldung-offen.txt")"
+DATEI="$(neue_dateien | head -n 1)"
+pruefe "ohne meldung.json: Rueckgabe 1, nichts gesendet, nichts vorgemerkt" "1  nein" \
+  "$(cat "$BASIS/ohne-meldung.rc") $(cat "$BASIS/post-ohne-meldung/zahl" 2>/dev/null) $(ja_nein test -e "$ORDNER/meldung-offen.txt")"
+pruefe "  die Datei ist trotzdem geschrieben, Rechte 600, mit der x115-Zeile" "1 600 ja" \
+  "$(neue_dateien | grep -c .) $(stat -c %a "$DATEI" 2>/dev/null) $(ja_nein grep -q '×115 kernel: usb 1-10.4: clock source' "$DATEI")"
+pruefe "  die Ausgabe sagt warum und wo die Datei liegt" "ja ja" \
+  "$(ja_nein grep -q 'nicht gesendet: keine Rueckmeldung eingerichtet (meldung.json fehlt)' "$BASIS/ohne-meldung.klar") $(ja_nein grep -qF "die Nachlese liegt in $DATEI" "$BASIS/ohne-meldung.klar")"
+pruefe "  das steht am Ende" "ja" \
+  "$(tail -n 1 "$BASIS/ohne-meldung.klar" | grep -qF "$DATEI" && echo ja || echo nein)"
+
+rm -f "$ORDNER"/ergebnisse/ton_nachlese_* "$ORDNER/meldung-offen.txt"
+STUB_CURL_FEHLER=1 lauf kein-netz "$ROSTOCK" "$STICK/ton_nachlese.sh"
+DATEI="$(neue_dateien | head -n 1)"
+pruefe "Senden scheitert (kein Netz): Rueckgabe 1, nichts angekommen, vorgemerkt" "1  ja" \
+  "$(cat "$BASIS/kein-netz.rc") $(cat "$BASIS/post-kein-netz/zahl" 2>/dev/null) $(ja_nein test -s "$ORDNER/meldung-offen.txt")"
+pruefe "  die Datei ist geschrieben, Rechte 600" "1 600" \
+  "$(neue_dateien | grep -c .) $(stat -c %a "$DATEI" 2>/dev/null)"
+pruefe "  die letzte Zeile sagt, wo die Datei liegt" "ja" \
+  "$(tail -n 1 "$BASIS/kein-netz.klar" | grep -qF "die Nachlese liegt vollstaendig in $DATEI" && echo ja || echo nein)"
+rm -f "$ORDNER/meldung-offen.txt"
 lauf repo "$ROSTOCK" "$ECHT/werkzeuge/ton_nachlese.sh"
 pruefe "aus dem Repo gestartet (tonjournal.sh eine Ebene hoeher): geschickt" "0 1" \
   "$(cat "$BASIS/repo.rc") $(cat "$BASIS/post-repo/zahl" 2>/dev/null)"
@@ -318,6 +343,33 @@ for m in TON_MUSTER ABSCHNITT_ZEILE TON_AUDIO_MUSTER TON_XHCI_MUSTER TON_ABRISS_
 done
 pruefe "systembericht.sh liest tonjournal.sh" "ja" \
   "$(ja_nein grep -qx '\. "\$ORDNER/tonjournal.sh"' "$ECHT/systembericht.sh")"
+
+titel "N6) Lange Zeile, verschieden lange PIDs: trotzdem eine Zeile"
+# Ueber 160 Zeichen; die Stelle des Schnitts haengt, wenn VOR dem
+# Entfernen der PID gekuerzt wird, an deren Laenge.
+LANG_TEXT="Tonstrom tot (seit ueber 9 s kein Block), oeffne UMC202HD 192k neu; Puffer leer, Abtastrate 48000 Hz, Kanal L, Blockgroesse 4800, Versuch 1 von 3, danach Neustart des Lesers, Warten 2 s"
+LANG="$BASIS/journal-lang"
+cp -r "$ROSTOCK" "$LANG"
+printf '2026-12-10T20:00:00+0100 gemeinde python[812]: %s\n2026-12-10T20:30:00+0100 gemeinde python[34974]: %s\n' \
+  "$LANG_TEXT" "$LANG_TEXT" >> "$LANG/dienst.txt"
+lauf lang "$LANG" "$STICK/ton_nachlese.sh" --zeigen
+pruefe "der Text allein ist laenger als 160 Zeichen" "ja" \
+  "$([ "${#LANG_TEXT}" -gt 160 ] && echo ja || echo "nein (${#LANG_TEXT})")"
+pruefe "eine Zeile, x2, beide Zeiten, auf 160 Zeichen Text gekuerzt" \
+  "2026-12-10T20:00:00 – 2026-12-10T20:30:00 ×2 python: $(printf '%s' "python: $LANG_TEXT" | cut -c1-160 | sed 's/^python: //') [...]" \
+  "$(grep 'Blockgroesse 4800' "$BASIS/lang.klar")"
+pruefe "  Kopf: 8 Zeile(n), 4 verschieden" "ja" \
+  "$(ja_nein grep -qE "^== $DIENST_TITEL: .* \(8 Zeile\(n\), 4 verschieden\)$" "$BASIS/lang.klar")"
+# Dasselbe unmittelbar an ton_zusammenfassen, wie systembericht.sh es ruft.
+pruefe "  ton_zusammenfassen 160 direkt: eine Zeile, x2" "1 ×2" \
+  "$( ( . "$ECHT/tonjournal.sh"
+       printf '2026-12-10T20:00:00+0100 python[812]: %s\n2026-12-10T20:30:00+0100 python[34974]: %s\n' \
+         "$LANG_TEXT" "$LANG_TEXT" | ton_zusammenfassen 160 ) \
+     | awk '{n++; x=$4} END {print n, x}')"
+pruefe "  ohne Zahl wird nicht gekuerzt" "nein" \
+  "$( ( . "$ECHT/tonjournal.sh"
+       printf '2026-12-10T20:00:00+0100 python[812]: %s\n' "$LANG_TEXT" | ton_zusammenfassen ) \
+     | grep -qF '[...]' && echo ja || echo nein)"
 
 titel "Ueberall"
 pruefe "kein GEHEIM- in Meldungen, Betreffen, Dateien, Bildschirm" "" \

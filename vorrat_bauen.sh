@@ -235,12 +235,15 @@ if command -v pacman >/dev/null && ! command -v apt-get >/dev/null; then
     fi
   else
     fehl "pacman konnte die Systempakete nicht holen."
-    # Nie "pacman -Sy" allein: neue Paketlisten zu alten Paketen sind
-    # ein halbes Update, und das naechste -S zieht Bibliotheken nach,
-    # die der Rest des Systems nicht kennt. Auf Arch geht nur beides
-    # zusammen. (0.6.4)
-    info "Erst das System ganz aktualisieren:  sudo pacman -Syu"
-    info "danach diesen Lauf wiederholen."
+    # Hier steht mit Absicht KEIN pacman-Befehl. "pacman -Sy" allein
+    # waere ein halbes Update (neue Paketlisten, alte Pakete), und
+    # "pacman -Syu" zieht auf einem Devarenu-Rechner Kernel,
+    # NVIDIA-Treiber und CUDA mit -- danach rechnet die Grafikkarte
+    # womoeglich nicht mehr, und das zeigt sich erst im Gottesdienst.
+    # Ein Systemupdate ist eine Entscheidung der Betreuung, kein
+    # Nebenbei eines Skripts. (0.6.4)
+    info "Systempakete nicht nachgezogen."
+    info "Kein Systemupdate ohne Absprache mit der Betreuung."
     exit 1
   fi
 elif ! command -v apt-get >/dev/null; then
