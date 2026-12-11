@@ -4,6 +4,15 @@ Was sich für Gemeinde und Pult geändert hat. Ausführlich:
 `AENDERUNGEN.md`. Hier stehen nur die letzten Fassungen — ältere
 fallen heraus, damit dies ein Blatt bleibt.
 
+**0.6.4 — 11.12.2026**
+
+- **Für die Gemeinde ändert sich nichts.** Der Bericht nach einem
+  Update fasst gleiche Zeilen zum Ton zusammen und zeigt so auch, wann
+  es anfing; aus Meldungen der Dienste geht nie eine Zeile mit
+  Predigttext hinaus.
+- Für die Fehlersuche beim Ton gibt es eine Nachlese vom USB-Stick,
+  die das ganze Journal liest.
+
 **0.6.3 — 10.12.2026**
 
 - **Für die Gemeinde ändert sich nichts; der Bericht nach einem Update

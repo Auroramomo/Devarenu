@@ -6,6 +6,88 @@ können, was seither dazugekommen ist.
 
 ---
 
+## 0.6.4 — Gleiche Zeilen einmal, und eine Nachlese für den Ton
+
+*11.12.2026. Anlass: der erste Bericht von 0.6.3 aus Rostock. Das
+Tongerät ist eine Behringer UMC202HD; es steckte am Morgen an USB 1-2,
+am Abend an 1-10.4 hinter einem Hub. Im Kernel-Journal standen
+123 Zeilen „clock source 41 is not valid, cannot use“, vom Dienst
+27 Zeilen zum Ton — der Bericht zeigte davon je nur die ersten 2 und
+die letzten 3, der Morgen fehlte. Und das Journal reichte nur noch bis
+zum 05.12. um 10:03 zurück, obwohl der Rechner an dem Tag schon um
+09:24 lief: die Größengrenze des Journals schneidet bereits.*
+
+**Für die Gemeinde ändert sich nichts.** Diagnose und Werkzeuge; am
+Tonweg, am Aufseher und an den Diensten ist nichts geändert.
+
+### Im Bericht: gleiche Zeilen einmal
+
+In den beiden Ton-Abschnitten des Systemberichts wird aus gleichen
+Zeilen eine — Zeitstempel und Prozesskennung weg, dann je Text
+„erste Zeit – letzte Zeit ×N Text“, in der Reihenfolge des ersten
+Auftretens. 115 gleiche Zeilen zur Uhr des Geräts sind so eine Zeile
+mit ×115; dieselbe Meldung an einer anderen USB-Adresse bleibt eine
+eigene. Erst danach gilt „die ersten und die letzten“.
+
+Wird die Ton-Meldung zu lang, wird zuerst der Block „was das System
+sieht“ kleiner — ohne `arecord -l`, wenn `/proc/asound/cards` dasteht,
+und von `lsusb` nur die Audiogeräte und die Hubs davor —, erst dann
+werden es weniger Journalzeilen.
+
+### Auch bei oom nie eine Zeile mit Predigttext
+
+Von den Diensten gingen bis 0.6.3 alle Zeilen mit „oom“, „memory“ oder
+„kill“ hinaus. Ist die Mitschrift im Protokoll eingeschaltet, kann ein
+solches Wort in einem Abschnitt der Predigt stehen. Jetzt fallen dort
+dieselben Zeilen heraus wie beim Ton: Abschnitte, Zuschriften aus dem
+Saal, Manuskriptzeilen.
+
+### Eine Nachlese für den Ton, einmal, vom Stick
+
+`werkzeuge/ton_nachlese.sh` liest das **ganze** vorhandene Journal —
+nicht nur 24 Stunden —, fasst es wie oben zusammen und schickt es über
+`meldung.sh` in Teilen unter 4000 Bytes; eine Kopie liegt in
+`ergebnisse/ton_nachlese_<Datum>_<Uhrzeit>.txt` (600). Gedacht für den
+Gemeinderechner, vom USB-Stick gestartet, solange der Morgen des 10.12.
+noch im Journal steht:
+
+    sudo bash <Stick>/ton_nachlese.sh --zeigen   ansehen, nichts senden
+    sudo bash <Stick>/ton_nachlese.sh            speichern und senden
+
+Auf den Stick gehören `ton_nachlese.sh` und `tonjournal.sh` in denselben
+Ordner. Die Muster dafür — welche Zeilen zum Ton gehören und welche nie
+hinausgehen — stehen jetzt in `tonjournal.sh`, und der Systembericht
+liest sie von dort: zwei Werkzeuge, eine Liste.
+
+### Reparaturvorrat ohne plasma-x11-session
+
+Seit Plasma 6.8 gibt es das Paket in Arch nicht mehr, und `pacman -Sw`
+scheiterte daran als Ganzes — mit ihm auch `dnsmasq`. Es ist aus der
+Liste genommen. Der Hinweis bei einem Fehlschlag sagt jetzt
+`sudo pacman -Syu` statt `sudo pacman -Sy`: neue Paketlisten ohne
+Update sind auf Arch ein halbes Update.
+
+### oeffentlich_pruefen.sh: nur echte Adressen
+
+Das Muster für private Adressen erkennt nur noch echte IPv4-Adressen —
+vier Teile, je 0 bis 255, mit Grenzen davor und danach. Ein Datum wie
+10.12.2026 und Versionsnummern gelten nicht mehr als Adresse; die
+beiden Ausnahmen dafür sind wieder weg. Das Saalnetz 10.0.0.x ist ein
+eigener Schritt danach: es wird in der Fundzeile herausgenommen und
+dann noch einmal gesucht, so bleibt eine fremde Adresse daneben ein
+Fund. (`pruefstand/oeffentlich_pruefen_test.sh`)
+
+### Offen: das Journal hält zu kurz
+
+Damit Diagnosedaten mindestens vier Wochen halten, bräuchte
+`journald` eine größere Grenze (`SystemMaxUse=1G` unter
+`/etc/systemd/journald.conf.d/`). Einen Weg, auf dem das Update so eine
+Datei einspielt **und sichert**, gibt es bisher nur für die Units unter
+`/etc/systemd/system`, mit fester Liste im installierten Kern. Das ist
+in dieser Fassung nicht gebaut.
+
+---
+
 ## 0.6.3 — Der Bericht nach dem Update sagt, ob der Ton ankommt
 
 *10.12.2026. Anlass: in Rostock kam das Signal am Rechner an, aber der
